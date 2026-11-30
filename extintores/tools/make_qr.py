@@ -10,7 +10,7 @@ from qrcode.constants import ERROR_CORRECT_H
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_URL = "https://qberries-extintores.netlify.app/"
+DEFAULT_URL = "https://app-scaners.netlify.app/"
 OUT = ROOT / "assets" / "qr-instalar.png"
 LOGO = ROOT / "assets" / "logo-qberries.png"
 
