@@ -1,0 +1,15 @@
+{
+  "name": "QBerries · Inspección de Extintores",
+  "short_name": "Extintores",
+  "description": "Registro de inspección de extintores QB-GH-FOR-013",
+  "lang": "es-PE",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eef6f0",
+  "theme_color": "#1f7a3f",
+  "icons": [
+    { "src": "assets/logo-qberries.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

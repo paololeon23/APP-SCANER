@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Instalar · Extintores QBerries</title>
+  <link rel="icon" href="assets/logo-qberries.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <style>
+    :root {
+      --ink: #14301c;
+      --muted: #5f7a66;
+      --orange: #ff9a16;
+      --green: #1f7a3f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: Outfit, system-ui, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at top, #fff8ee 0%, transparent 42%),
+        linear-gradient(180deg, #fff 0%, #f5f7f6 100%);
+      display: grid;
+      place-items: center;
+      padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
+    }
+    .card {
+      width: min(100%, 420px);
+      background: #fff;
+      border: 1px solid #e4ece6;
+      border-radius: 28px;
+      padding: 28px 22px 24px;
+      box-shadow: 0 20px 50px rgba(20, 70, 36, 0.10);
+      text-align: center;
+    }
+    .logo {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      object-fit: cover;
+      box-shadow: 0 10px 24px rgba(31, 122, 63, 0.18);
+    }
+    h1 {
+      margin: 14px 0 4px;
+      font-size: 1.45rem;
+      letter-spacing: -0.03em;
+    }
+    .sub {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 500;
+      line-height: 1.4;
+    }
+    .qr-wrap {
+      width: min(78vw, 280px);
+      aspect-ratio: 1;
+      margin: 0 auto 14px;
+      padding: 14px;
+      border-radius: 22px;
+      background: #fff;
+      border: 1px solid #eee;
+      box-shadow: inset 0 0 0 6px #fafafa;
+      position: relative;
+    }
+    #qrCanvas { width: 100% !important; height: auto !important; display: block; border-radius: 8px; }
+    .qr-logo {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 52px;
+      height: 52px;
+      transform: translate(-50%, -50%);
+      border-radius: 12px;
+      background: #fff;
+      padding: 4px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.12);
+      object-fit: cover;
+      pointer-events: none;
+    }
+    .url {
+      font-size: 0.72rem;
+      color: var(--muted);
+      word-break: break-all;
+      margin: 0 0 16px;
+      font-weight: 600;
+    }
+    .actions { display: grid; gap: 10px; }
+    .btn {
+      border: 0;
+      border-radius: 999px;
+      min-height: 52px;
+      font: 750 1rem Outfit, system-ui, sans-serif;
+      cursor: pointer;
+      text-decoration: none;
+      display: grid;
+      place-items: center;
+    }
+    .btn-primary {
+      color: #fff;
+      background: linear-gradient(135deg, #1f7a3f, #8eae39);
+      box-shadow: 0 12px 28px rgba(31, 122, 63, 0.25);
+    }
+    .btn-ghost {
+      color: var(--ink);
+      background: #f4f7f5;
+      border: 1px solid #d7e6db;
+    }
+    .hint {
+      margin: 14px 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img class="logo" src="assets/logo-qberries.png" alt="QBerries">
+    <h1>Instalar app</h1>
+    <p class="sub">Escanea el QR con el celular para abrir e instalar Inspección de Extintores.</p>
+    <div class="qr-wrap">
+      <canvas id="qrCanvas"></canvas>
+      <img class="qr-logo" src="assets/logo-qberries.png" alt="">
+    </div>
+    <p class="url" id="urlText">—</p>
+    <div class="actions">
+      <a class="btn btn-primary" id="openApp" href="./">Abrir app</a>
+      <button type="button" class="btn btn-ghost" id="dlQr">Descargar QR</button>
+    </div>
+    <p class="hint">Android: menú ⋮ → Instalar app · iPhone: Compartir → Agregar a pantalla de inicio</p>
+  </main>
+  <script>
+    const appUrl = new URL('./', location.href).href.replace(/\/$/, '/') ;
+    const urlText = document.getElementById('urlText');
+    const canvas = document.getElementById('qrCanvas');
+    urlText.textContent = appUrl;
+    document.getElementById('openApp').href = appUrl;
+
+    QRCode.toCanvas(canvas, appUrl, {
+      width: 520,
+      margin: 1,
+      color: { dark: '#14301c', light: '#ffffff' },
+      errorCorrectionLevel: 'H'
+    }, (err) => {
+      if (err) console.error(err);
+    });
+
+    document.getElementById('dlQr').addEventListener('click', () => {
+      QRCode.toDataURL(appUrl, {
+        width: 1024,
+        margin: 2,
+        color: { dark: '#14301c', light: '#ffffff' },
+        errorCorrectionLevel: 'H'
+      }).then((dataUrl) => {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = 'QBerries-Extintores-QR-Instalar.png';
+        a.click();
+      });
+    });
+  </script>
+</body>
+</html>

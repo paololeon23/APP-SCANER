@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7f6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="Registro de inspección de extintores QBerries 2026">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/logo-qberries.png">
+  <link rel="apple-touch-icon" href="assets/logo-qberries.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <title>Inspección Extintores | QBerries</title>
+  <script src="https://unpkg.com/lucide@0.469.0"></script>
+  <script src="js/data-extintores.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script defer src="js/pdf.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <div id="splash" class="splash">
+    <img src="assets/arandano.png" alt="QBerries" class="splash-img">
+    <p class="splash-brand">QBerries</p>
+    <p class="splash-sub">Inspección de Extintores · 2026</p>
+    <button type="button" id="startBtn" class="splash-btn">Iniciar inspección</button>
+    <button type="button" id="qrInstallBtn" class="splash-btn-ghost">QR para instalar</button>
+  </div>
+
+  <div id="qrModal" class="modal" hidden>
+    <div class="modal-backdrop" data-close="qrModal"></div>
+    <div class="modal-sheet qr-sheet" role="dialog" aria-label="QR instalar">
+      <div class="modal-head">
+        <div>
+          <p class="modal-kicker">Instalación</p>
+          <strong>Escanea para instalar</strong>
+        </div>
+        <button type="button" class="modal-x" data-close="qrModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="qr-box">
+        <canvas id="splashQr"></canvas>
+        <img class="qr-center-logo" src="assets/logo-qberries.png" alt="">
+      </div>
+      <p class="qr-url" id="splashQrUrl">—</p>
+      <div class="qr-actions">
+        <a class="btn primary" id="qrOpenInstall" href="instalar.html">Página de instalación</a>
+        <button type="button" class="btn ghost" id="qrDownloadBtn">Descargar QR</button>
+      </div>
+      <p class="hint-soft" style="margin-top:12px;text-align:center">Android: Instalar app · iPhone: Agregar a pantalla de inicio</p>
+    </div>
+  </div>
+
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <img src="assets/logo-qberries.png" alt="QBerries" class="top-logo">
+      <div class="topbar-text">
+        <h1>Inspección Extintores</h1>
+        <span>QB-GH-FOR-013 · 2026</span>
+      </div>
+      <div class="progress-ring" id="progressRing" aria-label="Avance de inspección">
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <circle class="pr-bg" cx="22" cy="22" r="18"></circle>
+          <circle class="pr-fg" id="progressArc" cx="22" cy="22" r="18"></circle>
+        </svg>
+        <div class="progress-num">
+          <b id="progressDone">0</b><small>/<span id="progressTotal">46</span></small>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="card company-card">
+        <div class="company-hero">
+          <div class="company-icon"><i data-lucide="building-2"></i></div>
+          <div>
+            <p class="company-kicker">Empleador</p>
+            <h2>QBERRIES S.A.C.</h2>
+            <p class="company-ruc">RUC 20610879943</p>
+          </div>
+        </div>
+        <div class="info-tiles">
+          <article class="info-tile full">
+            <div>
+              <span>Domicilio</span>
+              <strong>JR. BOLIVAR NRO. 634 LA LIBERTAD - TRUJILLO - TRUJILLO</strong>
+            </div>
+          </article>
+          <article class="info-tile">
+            <div>
+              <span>Actividad económica</span>
+              <strong>CULTIVO DE FRUTAS TROPICALES Y SUBTROPICALES</strong>
+            </div>
+          </article>
+          <article class="info-tile">
+            <div>
+              <span>Trabajadores</span>
+              <strong>≥ 800</strong>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title">Detalle</div>
+          <p class="card-sub">Complete los datos del protocolo.</p>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Responsable de la inspección</span>
+            <input id="responsable" type="text" autocomplete="name" placeholder="Nombres y apellidos" class="upper-input">
+          </label>
+          <label class="field">
+            <span>Cargo</span>
+            <input id="cargo" type="text" placeholder="Ej. Asistente de SSOMA" class="upper-input">
+          </label>
+          <div class="field">
+            <span>Fecha</span>
+            <button type="button" id="fechaBtn" class="picker-trigger">
+              <span id="fechaLabel">Elegir fecha</span>
+            </button>
+            <input id="fecha" type="hidden">
+          </div>
+          <div class="field">
+            <span>Hora</span>
+            <button type="button" id="horaBtn" class="picker-trigger">
+              <span id="horaLabel">Elegir hora</span>
+            </button>
+            <input id="hora" type="hidden">
+          </div>
+          <label class="field full">
+            <span>Firma (nombre / iniciales)</span>
+            <input id="firma" type="text" placeholder="Libre por ahora" class="upper-input">
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title">Extintor</div>
+          <p class="card-sub">Seleccione el equipo a inspeccionar.</p>
+        </div>
+        <div class="field">
+          <span>Nº de extintor</span>
+          <div class="cselect" id="extSelectWrap">
+            <button type="button" class="cselect-btn" id="extSelectBtn" aria-haspopup="listbox" aria-expanded="false">
+              <span id="extSelectLabel">Seleccionar extintor…</span>
+              <span class="cselect-caret">▾</span>
+            </button>
+            <div class="cselect-menu" id="extSelectMenu" role="listbox" hidden></div>
+            <input type="hidden" id="extSelect" value="">
+          </div>
+        </div>
+        <div id="extFields" class="ext-fields" hidden>
+          <div class="chip-row three">
+            <div class="chip"><b>Código</b><span id="fCodigo">—</span></div>
+            <div class="chip"><b>Tipo</b><span id="fTipo">—</span></div>
+            <div class="chip"><b>Capacidad</b><span id="fCapacidad">—</span></div>
+          </div>
+          <div class="detail"><b>Área</b><p id="fArea">—</p></div>
+          <div class="detail"><b>Ubicación</b><p id="fUbicacion">—</p></div>
+          <div class="chip-row two">
+            <div class="chip"><b>Prueba hidrostática</b><span id="fPrueba">—</span></div>
+            <div class="chip"><b>Vencimiento</b><span id="fVence">—</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="anomSection" hidden>
+        <div class="card-head">
+          <div class="card-title">Anomalías</div>
+          <p class="card-sub">Marque cada ítem: Sí, No o N/A.</p>
+        </div>
+        <div id="anomList" class="anom-list"></div>
+
+        <div class="field block-gap">
+          <span>Estado (*)</span>
+          <div class="seg" id="estadoSeg">
+            <button type="button" data-v="OPERATIVO" class="seg-btn on">Operativo</button>
+            <button type="button" data-v="INOPERATIVO" class="seg-btn">Inoperativo</button>
+          </div>
+        </div>
+        <div class="field block-gap">
+          <span>Observaciones</span>
+          <textarea id="observaciones" rows="3" placeholder="Opcional" class="upper-input"></textarea>
+        </div>
+
+        <button type="button" id="addBtn" class="btn primary">Agregar al registro</button>
+      </section>
+
+      <section class="card">
+        <div class="card-head row-between">
+          <div>
+            <div class="card-title">Registro</div>
+            <p class="card-sub">Extintores agregados en esta inspección.</p>
+          </div>
+          <span id="regCount" class="badge">0 / 46</span>
+        </div>
+        <div class="progress-bar-wrap" aria-hidden="true">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <p class="progress-caption" id="progressCaption">0 de 46 extintores inspeccionados</p>
+        <ul id="regList" class="reg-list">
+          <li class="empty">Aún no hay extintores agregados</li>
+        </ul>
+        <button type="button" id="pdfBtn" class="btn primary pdf-btn" disabled>Generar PDF</button>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <div id="fechaModal" class="modal" hidden>
+    <div class="modal-backdrop" data-close="fechaModal"></div>
+    <div class="modal-sheet" role="dialog" aria-label="Elegir fecha">
+      <div class="modal-head">
+        <strong>Fecha</strong>
+        <button type="button" class="modal-x" data-close="fechaModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="cal-nav">
+        <button type="button" id="calPrev" class="cal-nav-btn">‹</button>
+        <div id="calTitle" class="cal-title">—</div>
+        <button type="button" id="calNext" class="cal-nav-btn">›</button>
+      </div>
+      <div class="cal-week">
+        <span>LU</span><span>MA</span><span>MI</span><span>JU</span><span>VI</span><span>SA</span><span>DO</span>
+      </div>
+      <div id="calGrid" class="cal-grid"></div>
+      <button type="button" id="fechaOk" class="btn primary modal-ok">Confirmar fecha</button>
+    </div>
+  </div>
+
+  <div id="horaModal" class="modal" hidden>
+    <div class="modal-backdrop" data-close="horaModal"></div>
+    <div class="modal-sheet time-sheet" role="dialog" aria-label="Elegir hora">
+      <div class="modal-head">
+        <div>
+          <p class="modal-kicker">Inspección</p>
+          <strong>Seleccionar hora</strong>
+        </div>
+        <button type="button" class="modal-x" data-close="horaModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="horaPreview" class="time-preview">08:30</div>
+      <div class="time-pick">
+        <div class="time-block">
+          <div class="time-label">Hora</div>
+          <div id="hourList" class="time-col"></div>
+        </div>
+        <div class="time-sep" aria-hidden="true">:</div>
+        <div class="time-block">
+          <div class="time-label">Minutos</div>
+          <div id="minList" class="time-col"></div>
+        </div>
+      </div>
+      <button type="button" id="horaOk" class="btn primary modal-ok">Confirmar hora</button>
+    </div>
+  </div>
+
+  <div id="pdfModal" class="modal pdf-modal" hidden>
+    <div class="modal-backdrop" data-close="pdfModal"></div>
+    <div class="pdf-sheet" role="dialog" aria-label="Vista previa PDF">
+      <div class="modal-head">
+        <strong>Vista previa PDF</strong>
+        <button type="button" class="modal-x" data-close="pdfModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="pdf-toolbar">
+        <button type="button" id="pdfZoomOut" class="pdf-tool" aria-label="Alejar">−</button>
+        <span id="pdfZoomLabel" class="pdf-zoom-label">100%</span>
+        <button type="button" id="pdfZoomIn" class="pdf-tool" aria-label="Acercar">+</button>
+        <button type="button" id="pdfOpenTab" class="pdf-tool pdf-open">Abrir</button>
+        <button type="button" id="pdfDownload" class="btn primary pdf-dl">Descargar</button>
+      </div>
+      <div class="pdf-viewport" id="pdfViewport">
+        <div class="pdf-stage" id="pdfStage">
+          <iframe id="pdfFrame" title="PDF inspección"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
