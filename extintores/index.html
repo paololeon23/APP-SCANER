@@ -3,13 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="theme-color" content="#f5f7f6">
+  <meta name="theme-color" content="#1f7a3f">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Extintores">
   <meta name="description" content="Registro de inspección de extintores QBerries 2026">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="assets/logo-qberries.png">
-  <link rel="apple-touch-icon" href="assets/logo-qberries.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -18,40 +21,27 @@
   <script src="https://unpkg.com/lucide@0.469.0"></script>
   <script src="js/data-extintores.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script defer src="js/pdf.js"></script>
   <script defer src="js/app.js"></script>
 </head>
 <body>
+  <div id="desktopGate" class="desktop-gate" hidden>
+    <img src="assets/logo-qberries.png" alt="QBerries">
+    <h1>Solo celular</h1>
+    <p>Esta PWA está hecha para usarse en el teléfono (instalada o en el navegador móvil).</p>
+  </div>
+
   <div id="splash" class="splash">
-    <img src="assets/arandano.png" alt="QBerries" class="splash-img">
+    <div class="splash-orb">
+      <span class="splash-ring" aria-hidden="true"></span>
+      <img src="assets/arandano.png" alt="QBerries" class="splash-img">
+    </div>
     <p class="splash-brand">QBerries</p>
     <p class="splash-sub">Inspección de Extintores · 2026</p>
     <button type="button" id="startBtn" class="splash-btn">Iniciar inspección</button>
-    <button type="button" id="qrInstallBtn" class="splash-btn-ghost">QR para instalar</button>
-  </div>
-
-  <div id="qrModal" class="modal" hidden>
-    <div class="modal-backdrop" data-close="qrModal"></div>
-    <div class="modal-sheet qr-sheet" role="dialog" aria-label="QR instalar">
-      <div class="modal-head">
-        <div>
-          <p class="modal-kicker">Instalación</p>
-          <strong>Escanea para instalar</strong>
-        </div>
-        <button type="button" class="modal-x" data-close="qrModal" aria-label="Cerrar">✕</button>
-      </div>
-      <div class="qr-box">
-        <canvas id="splashQr"></canvas>
-        <img class="qr-center-logo" src="assets/logo-qberries.png" alt="">
-      </div>
-      <p class="qr-url" id="splashQrUrl">—</p>
-      <div class="qr-actions">
-        <a class="btn primary" id="qrOpenInstall" href="instalar.html">Página de instalación</a>
-        <button type="button" class="btn ghost" id="qrDownloadBtn">Descargar QR</button>
-      </div>
-      <p class="hint-soft" style="margin-top:12px;text-align:center">Android: Instalar app · iPhone: Agregar a pantalla de inicio</p>
-    </div>
+    <button type="button" id="installBtnSplash" class="splash-btn-install" hidden>Instalar app</button>
+    <p class="splash-install-hint" id="installHint">En Android: menú ⋮ → Instalar app</p>
   </div>
 
   <div id="app" class="app" hidden>
@@ -73,37 +63,6 @@
     </header>
 
     <main class="main">
-      <section class="card company-card">
-        <div class="company-hero">
-          <div class="company-icon"><i data-lucide="building-2"></i></div>
-          <div>
-            <p class="company-kicker">Empleador</p>
-            <h2>QBERRIES S.A.C.</h2>
-            <p class="company-ruc">RUC 20610879943</p>
-          </div>
-        </div>
-        <div class="info-tiles">
-          <article class="info-tile full">
-            <div>
-              <span>Domicilio</span>
-              <strong>JR. BOLIVAR NRO. 634 LA LIBERTAD - TRUJILLO - TRUJILLO</strong>
-            </div>
-          </article>
-          <article class="info-tile">
-            <div>
-              <span>Actividad económica</span>
-              <strong>CULTIVO DE FRUTAS TROPICALES Y SUBTROPICALES</strong>
-            </div>
-          </article>
-          <article class="info-tile">
-            <div>
-              <span>Trabajadores</span>
-              <strong>≥ 800</strong>
-            </div>
-          </article>
-        </div>
-      </section>
-
       <section class="card">
         <div class="card-head">
           <div class="card-title">Detalle</div>
@@ -118,23 +77,25 @@
             <span>Cargo</span>
             <input id="cargo" type="text" placeholder="Ej. Asistente de SSOMA" class="upper-input">
           </label>
-          <div class="field">
-            <span>Fecha</span>
-            <button type="button" id="fechaBtn" class="picker-trigger">
-              <span id="fechaLabel">Elegir fecha</span>
-            </button>
-            <input id="fecha" type="hidden">
+          <div class="field-row">
+            <div class="field">
+              <span>Fecha</span>
+              <button type="button" id="fechaBtn" class="picker-trigger">
+                <span id="fechaLabel">Elegir fecha</span>
+              </button>
+              <input id="fecha" type="hidden">
+            </div>
+            <div class="field">
+              <span>Hora</span>
+              <button type="button" id="horaBtn" class="picker-trigger">
+                <span id="horaLabel">Elegir hora</span>
+              </button>
+              <input id="hora" type="hidden">
+            </div>
           </div>
-          <div class="field">
-            <span>Hora</span>
-            <button type="button" id="horaBtn" class="picker-trigger">
-              <span id="horaLabel">Elegir hora</span>
-            </button>
-            <input id="hora" type="hidden">
-          </div>
-          <label class="field full">
-            <span>Firma (nombre / iniciales)</span>
-            <input id="firma" type="text" placeholder="Libre por ahora" class="upper-input">
+          <label class="field">
+            <span>Nº trabajadores</span>
+            <input id="trabajadores" type="text" inputmode="numeric" value="800" class="upper-input">
           </label>
         </div>
       </section>
@@ -164,8 +125,8 @@
           <div class="detail"><b>Área</b><p id="fArea">—</p></div>
           <div class="detail"><b>Ubicación</b><p id="fUbicacion">—</p></div>
           <div class="chip-row two">
-            <div class="chip"><b>Prueba hidrostática</b><span id="fPrueba">—</span></div>
-            <div class="chip"><b>Vencimiento</b><span id="fVence">—</span></div>
+            <div class="chip warn-chip"><b>Prueba hidrostática</b><span id="fPrueba">—</span></div>
+            <div class="chip warn-chip"><b>Vencimiento</b><span id="fVence">—</span></div>
           </div>
         </div>
       </section>
@@ -196,7 +157,7 @@
         <div class="card-head row-between">
           <div>
             <div class="card-title">Registro</div>
-            <p class="card-sub">Extintores agregados en esta inspección.</p>
+            <p class="card-sub">Orden de análisis de esta inspección.</p>
           </div>
           <span id="regCount" class="badge">0 / 46</span>
         </div>
@@ -210,6 +171,24 @@
         <button type="button" id="pdfBtn" class="btn primary pdf-btn" disabled>Generar PDF</button>
       </section>
     </main>
+
+    <div class="fab-wrap" id="fabWrap">
+      <div class="fab-menu" id="fabMenu" hidden>
+        <button type="button" class="fab-item" id="fabUpdateBtn" data-act="update-info">
+          <span class="fab-item-title">Actualizar información</span>
+          <span class="fab-item-sub" id="fabUpdateSub">Buscar cambios en la nube</span>
+        </button>
+        <button type="button" class="fab-item" id="fabInstallBtn" data-act="install-app">
+          <span class="fab-item-title">Instalar app</span>
+          <span class="fab-item-sub" id="fabInstallSub">Agregar a la pantalla de inicio</span>
+        </button>
+        <p class="fab-status" id="fabStatus">Sin comprobar aún</p>
+      </div>
+      <button class="fab-options" id="fab-options-btn" type="button" data-act="toggle-fab" aria-label="Opciones rápidas" aria-expanded="false" data-fast-tap="1">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg>
+        <span class="fab-dot" id="fabDot" hidden aria-hidden="true"></span>
+      </button>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status"></div>
@@ -240,23 +219,27 @@
       <div class="modal-head">
         <div>
           <p class="modal-kicker">Inspección</p>
-          <strong>Seleccionar hora</strong>
+          <strong>Hora</strong>
         </div>
         <button type="button" class="modal-x" data-close="horaModal" aria-label="Cerrar">✕</button>
       </div>
-      <div id="horaPreview" class="time-preview">08:30</div>
-      <div class="time-pick">
-        <div class="time-block">
-          <div class="time-label">Hora</div>
-          <div id="hourList" class="time-col"></div>
+      <div class="time-digital">
+        <div class="time-unit">
+          <button type="button" class="time-step" id="hourUp" aria-label="Subir hora">▴</button>
+          <div class="time-digit" id="hourDigit">16</div>
+          <button type="button" class="time-step" id="hourDown" aria-label="Bajar hora">▾</button>
+          <span class="time-unit-label">Hora</span>
         </div>
-        <div class="time-sep" aria-hidden="true">:</div>
-        <div class="time-block">
-          <div class="time-label">Minutos</div>
-          <div id="minList" class="time-col"></div>
+        <div class="time-colon" aria-hidden="true">:</div>
+        <div class="time-unit">
+          <button type="button" class="time-step" id="minUp" aria-label="Subir minutos">▴</button>
+          <div class="time-digit" id="minDigit">50</div>
+          <button type="button" class="time-step" id="minDown" aria-label="Bajar minutos">▾</button>
+          <span class="time-unit-label">Min</span>
         </div>
       </div>
-      <button type="button" id="horaOk" class="btn primary modal-ok">Confirmar hora</button>
+      <button type="button" id="horaNow" class="time-now">Usar hora actual</button>
+      <button type="button" id="horaOk" class="btn primary modal-ok">Confirmar</button>
     </div>
   </div>
 
@@ -272,12 +255,13 @@
         <span id="pdfZoomLabel" class="pdf-zoom-label">100%</span>
         <button type="button" id="pdfZoomIn" class="pdf-tool" aria-label="Acercar">+</button>
         <button type="button" id="pdfOpenTab" class="pdf-tool pdf-open">Abrir</button>
+      </div>
+      <div class="pdf-actions">
         <button type="button" id="pdfDownload" class="btn primary pdf-dl">Descargar</button>
+        <button type="button" id="pdfWhatsApp" class="btn pdf-wa">WhatsApp</button>
       </div>
       <div class="pdf-viewport" id="pdfViewport">
-        <div class="pdf-stage" id="pdfStage">
-          <iframe id="pdfFrame" title="PDF inspección"></iframe>
-        </div>
+        <div class="pdf-pages" id="pdfStage"></div>
       </div>
     </div>
   </div>

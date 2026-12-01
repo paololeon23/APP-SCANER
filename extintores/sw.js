@@ -1,18 +1,24 @@
-const CACHE_NAME = 'qberries-extintores-v12';
+const CACHE_NAME = 'qberries-extintores-v24';
 const ASSETS = [
   './',
   './index.html',
-  './instalar.html',
   './css/styles.css',
   './js/app.js',
   './js/pdf.js',
   './js/data-extintores.js',
+  './version.json',
   './manifest.webmanifest',
   './assets/logo-qberries.png',
   './assets/arandano.png',
   './assets/extintor.png',
-  './assets/qr-instalar.png'
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/apple-touch-180.png'
 ];
+
+function isNetworkFirst(url) {
+  return /\/version\.json(?:$|\?)/.test(url) || /\/js\/data-extintores\.js(?:$|\?)/.test(url);
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -28,6 +34,23 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const url = event.request.url;
+
+  if (isNetworkFirst(url)) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cached) =>
       cached ||
@@ -41,5 +64,36 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => caches.match('./index.html'))
     )
+  );
+});
+
+/** Notificaciones locales PWA (sin Firebase / sin push server). */
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
+  if (data.type !== 'NOTIFY') return;
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'QBerries', {
+      body: data.body || '',
+      icon: data.icon || './assets/logo-qberries.png',
+      badge: './assets/logo-qberries.png',
+      tag: data.tag || `qb-ext-${Date.now()}`,
+      renotify: true
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) return client.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('./');
+    })
   );
 });
