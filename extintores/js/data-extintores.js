@@ -1,4 +1,4 @@
-window.EXTINTORES_VERSION = '2026.12.01.1';
+window.EXTINTORES_VERSION = '2026.12.02.1';
 window.EXTINTORES = [
   {
     "n": 1,

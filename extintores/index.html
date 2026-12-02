@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#1f7a3f">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Extintores">
   <meta name="description" content="Registro de inspección de extintores QBerries 2026">
   <link rel="manifest" href="manifest.webmanifest">
@@ -51,13 +51,19 @@
         <h1>Inspección Extintores</h1>
         <span>QB-GH-FOR-013 · 2026</span>
       </div>
-      <div class="progress-ring" id="progressRing" aria-label="Avance de inspección">
-        <svg viewBox="0 0 44 44" aria-hidden="true">
-          <circle class="pr-bg" cx="22" cy="22" r="18"></circle>
-          <circle class="pr-fg" id="progressArc" cx="22" cy="22" r="18"></circle>
-        </svg>
-        <div class="progress-num">
-          <b id="progressDone">0</b><small>/<span id="progressTotal">46</span></small>
+      <div class="topbar-status">
+        <div class="net-badge" id="netBadge" title="Estado de conexión" aria-label="Estado de conexión">
+          <svg class="net-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.2" fill="currentColor"/></svg>
+          <svg class="net-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l22 22"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.2" fill="currentColor"/></svg>
+        </div>
+        <div class="progress-ring" id="progressRing" aria-label="Avance de inspección">
+          <svg viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="pr-bg" cx="22" cy="22" r="18"></circle>
+            <circle class="pr-fg" id="progressArc" cx="22" cy="22" r="18"></circle>
+          </svg>
+          <div class="progress-num">
+            <b id="progressDone">0</b><small>/<span id="progressTotal">46</span></small>
+          </div>
         </div>
       </div>
     </header>
@@ -95,7 +101,10 @@
           </div>
           <label class="field">
             <span>Nº trabajadores</span>
-            <input id="trabajadores" type="text" inputmode="numeric" value="800" class="upper-input">
+            <div class="input-with-prefix">
+              <span class="input-prefix" aria-hidden="true">&gt;=</span>
+              <input id="trabajadores" type="text" inputmode="text" autocomplete="off" value="800" class="upper-input" placeholder="800">
+            </div>
           </label>
         </div>
       </section>
@@ -124,9 +133,31 @@
           </div>
           <div class="detail"><b>Área</b><p id="fArea">—</p></div>
           <div class="detail"><b>Ubicación</b><p id="fUbicacion">—</p></div>
-          <div class="chip-row two">
-            <div class="chip warn-chip"><b>Prueba hidrostática</b><span id="fPrueba">—</span></div>
-            <div class="chip warn-chip"><b>Vencimiento</b><span id="fVence">—</span></div>
+          <div class="date-chip-wrap">
+            <div class="chip-row two date-chip-row">
+              <button type="button" class="date-card" id="pruebaBtn" data-date-field="fPrueba">
+                <span class="date-card-top">
+                  <span class="date-card-edit" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </span>
+                  <span class="date-card-label">Prueba hidrostática</span>
+                </span>
+                <span class="date-card-value" id="fPruebaLabel">—</span>
+              </button>
+              <button type="button" class="date-card" id="venceBtn" data-date-field="fVence">
+                <span class="date-card-top">
+                  <span class="date-card-edit" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </span>
+                  <span class="date-card-label">Vencimiento</span>
+                </span>
+                <span class="date-card-value" id="fVenceLabel">—</span>
+              </button>
+            </div>
+            <input id="fPrueba" type="hidden" value="">
+            <input id="fVence" type="hidden" value="">
+            <input id="fPruebaIso" type="hidden" value="">
+            <input id="fVenceIso" type="hidden" value="">
           </div>
         </div>
       </section>
@@ -146,8 +177,8 @@
           </div>
         </div>
         <div class="field block-gap">
-          <span>Observaciones</span>
-          <textarea id="observaciones" rows="3" placeholder="Opcional" class="upper-input"></textarea>
+          <span>Observaciones <small id="obsCount" class="char-count">0/22</small></span>
+          <textarea id="observaciones" rows="2" maxlength="22" placeholder="Máx. 22 caracteres" class="upper-input"></textarea>
         </div>
 
         <button type="button" id="addBtn" class="btn primary">Agregar al registro</button>
@@ -168,6 +199,11 @@
         <ul id="regList" class="reg-list">
           <li class="empty">Aún no hay extintores agregados</li>
         </ul>
+        <div class="reg-pager" id="regPager" hidden>
+          <button type="button" id="regPrev" class="pager-btn">‹ Anterior</button>
+          <span id="regPageLabel" class="pager-label">1 / 1</span>
+          <button type="button" id="regNext" class="pager-btn">Siguiente ›</button>
+        </div>
         <button type="button" id="pdfBtn" class="btn primary pdf-btn" disabled>Generar PDF</button>
       </section>
     </main>
@@ -197,7 +233,10 @@
     <div class="modal-backdrop" data-close="fechaModal"></div>
     <div class="modal-sheet" role="dialog" aria-label="Elegir fecha">
       <div class="modal-head">
-        <strong>Fecha</strong>
+        <div>
+          <p class="modal-kicker" id="fechaKicker">Inspección</p>
+          <strong id="fechaModalTitle">Fecha</strong>
+        </div>
         <button type="button" class="modal-x" data-close="fechaModal" aria-label="Cerrar">✕</button>
       </div>
       <div class="cal-nav">
@@ -247,7 +286,10 @@
     <div class="modal-backdrop" data-close="pdfModal"></div>
     <div class="pdf-sheet" role="dialog" aria-label="Vista previa PDF">
       <div class="modal-head">
-        <strong>Vista previa PDF</strong>
+        <div class="pdf-head-text">
+          <strong>Vista previa PDF</strong>
+          <span id="pdfLiveStatus" class="pdf-live-status">En vivo</span>
+        </div>
         <button type="button" class="modal-x" data-close="pdfModal" aria-label="Cerrar">✕</button>
       </div>
       <div class="pdf-toolbar">

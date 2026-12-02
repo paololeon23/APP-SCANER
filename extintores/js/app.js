@@ -21,6 +21,7 @@ const ANOMALIAS = [
 ];
 
 const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const MONTH_SHORT = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Set','Oct','Nov','Dic'];
 const MONTH_MAP = {
   ene: 0, feb: 1, mar: 2, abr: 3, may: 4, jun: 5,
   jul: 6, ago: 7, set: 8, sep: 8, oct: 9, nov: 10, dic: 11
@@ -32,6 +33,10 @@ let TOTAL = catalog.length || 46;
 let localDataVersion = String(window.EXTINTORES_VERSION || localStorage.getItem('qb_ext_data_version') || '0');
 let cloudDataVersion = null;
 let cloudHasUpdate = false;
+const OBS_MAX = 22;
+const REG_PAGE_SIZE = 5;
+const STORE_KEY = 'qb_ext_inspeccion_v1';
+
 const registry = [];
 let estado = 'OPERATIVO';
 let anomValues = {};
@@ -45,6 +50,9 @@ let pdfZoom = 1;
 let fabOpen = false;
 let updateBusy = false;
 let deferredInstallPrompt = null;
+let fechaPickerTarget = 'inspeccion'; // inspeccion | fPrueba | fVence
+let editingIndex = -1;
+let regPage = 0;
 
 function toast(msg) {
   const el = $('toast');
@@ -153,9 +161,10 @@ function closeExtMenu() {
 }
 
 function fillSelect() {
+  const editingN = editingIndex >= 0 ? registry[editingIndex]?.n : null;
   const done = new Set(registry.map((r) => r.n));
   $('extSelectMenu').innerHTML = catalog.map((ex) => {
-    const isDone = done.has(ex.n);
+    const isDone = done.has(ex.n) && ex.n !== editingN;
     return `
     <button type="button" class="cselect-option${isDone ? ' done' : ''}" role="option" data-value="${ex.n}" ${isDone ? 'disabled' : ''}>
       <span class="num">${ex.n}</span>
@@ -163,6 +172,152 @@ function fillSelect() {
       ${isDone ? '<span class="opt-done">✓</span>' : ''}
     </button>`;
   }).join('');
+}
+
+function clipObs(v) {
+  return toUpperSafe(v).slice(0, OBS_MAX);
+}
+
+function syncObsCount() {
+  const el = $('observaciones');
+  if (!el) return;
+  const len = String(el.value || '').length;
+  if (len > OBS_MAX) el.value = el.value.slice(0, OBS_MAX);
+  const counter = $('obsCount');
+  if (counter) counter.textContent = `${String(el.value || '').length}/${OBS_MAX}`;
+}
+
+function persistState() {
+  try {
+    const payload = {
+      registry,
+      meta: {
+        responsable: $('responsable')?.value || '',
+        cargo: $('cargo')?.value || '',
+        fecha: $('fecha')?.value || '',
+        hora: $('hora')?.value || '',
+        trabajadores: $('trabajadores')?.value || '',
+        fechaLabel: $('fechaLabel')?.textContent || '',
+        horaLabel: $('horaLabel')?.textContent || ''
+      },
+      regPage,
+      savedAt: new Date().toISOString()
+    };
+    localStorage.setItem(STORE_KEY, JSON.stringify(payload));
+  } catch (err) {
+    console.warn('persistState', err);
+  }
+}
+
+function restoreState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.registry)) return false;
+    registry.length = 0;
+    data.registry.forEach((row) => registry.push(row));
+    const m = data.meta || {};
+    if ($('responsable') && m.responsable != null) $('responsable').value = m.responsable;
+    if ($('cargo') && m.cargo != null) $('cargo').value = m.cargo;
+    if ($('trabajadores') && m.trabajadores != null) $('trabajadores').value = m.trabajadores;
+    if (m.fecha && $('fecha')) {
+      $('fecha').value = m.fecha;
+      if ($('fechaLabel')) $('fechaLabel').textContent = m.fechaLabel || formatFecha(m.fecha);
+    }
+    if (m.hora && $('hora')) {
+      $('hora').value = m.hora;
+      if ($('horaLabel')) $('horaLabel').textContent = m.horaLabel || m.hora;
+    }
+    regPage = Number(data.regPage) || 0;
+    return true;
+  } catch (err) {
+    console.warn('restoreState', err);
+    return false;
+  }
+}
+
+function updateNetBadge() {
+  const badge = $('netBadge');
+  if (!badge) return;
+  const online = navigator.onLine;
+  badge.classList.toggle('offline', !online);
+  badge.classList.toggle('online', online);
+  badge.title = online ? 'En línea' : 'Sin internet · modo offline';
+  badge.setAttribute('aria-label', online ? 'En línea' : 'Sin internet');
+}
+
+function markStandalone() {
+  const standalone = window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true;
+  document.documentElement.classList.toggle('standalone', standalone);
+  document.body.classList.toggle('standalone', standalone);
+}
+
+function setAddBtnLabel() {
+  const btn = $('addBtn');
+  if (!btn) return;
+  btn.textContent = editingIndex >= 0 ? 'Actualizar registro' : 'Agregar al registro';
+}
+
+function clearExtForm({ keepEditing = false } = {}) {
+  if (!keepEditing) {
+    editingIndex = -1;
+    setAddBtnLabel();
+  }
+  selectExt('');
+  estado = 'OPERATIVO';
+  [...($('estadoSeg')?.children || [])].forEach((b) => {
+    b.classList.toggle('on', b.dataset.v === 'OPERATIVO');
+  });
+  resetAnoms();
+  if ($('observaciones')) $('observaciones').value = '';
+  syncObsCount();
+  if ($('extFields')) $('extFields').hidden = true;
+  if ($('anomSection')) $('anomSection').hidden = true;
+}
+
+function loadRegistryRow(idx) {
+  const row = registry[idx];
+  if (!row) return;
+  editingIndex = idx;
+  setAddBtnLabel();
+  // Cargar sin disparar reset completo de onExtChange vía select parcial
+  const ex = catalog.find((x) => x.n === row.n) || row;
+  $('extSelect').value = String(row.n);
+  $('extSelectLabel').textContent = `Nº ${row.n} · ${toUpperSafe(row.area)}`;
+  closeExtMenu();
+  fillSelect();
+  [...$('extSelectMenu').querySelectorAll('.cselect-option')].forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.value === String(row.n));
+  });
+
+  $('fCodigo').textContent = toUpperSafe(row.codigo);
+  $('fTipo').textContent = toUpperSafe(row.tipo);
+  $('fCapacidad').textContent = toUpperSafe(row.capacidad);
+  $('fArea').textContent = toUpperSafe(row.area);
+  $('fUbicacion').textContent = toUpperSafe(row.ubicacion);
+  setExtDateField('fPrueba', row.prueba, { iso: row._pruebaIso || '' });
+  setExtDateField('fVence', row.vencimiento, { iso: row._venceIso || '' });
+
+  anomValues = {};
+  ANOMALIAS.forEach((_, i) => {
+    const n = i + 1;
+    anomValues[n] = (row.anomalias && row.anomalias[n]) || 'No';
+  });
+  renderAnoms();
+
+  estado = row.estado || 'OPERATIVO';
+  [...($('estadoSeg')?.children || [])].forEach((b) => {
+    b.classList.toggle('on', b.dataset.v === estado);
+  });
+
+  if ($('observaciones')) $('observaciones').value = clipObs(row.observaciones || '');
+  syncObsCount();
+  $('extFields').hidden = false;
+  $('anomSection').hidden = false;
+  $('addBtn')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  toast(`Editando Ext. Nº ${row.n}`);
 }
 
 function updateProgress() {
@@ -233,42 +388,228 @@ function onExtChange() {
   $('fCapacidad').textContent = toUpperSafe(ex.capacidad);
   $('fArea').textContent = toUpperSafe(ex.area);
   $('fUbicacion').textContent = toUpperSafe(ex.ubicacion);
-  $('fPrueba').textContent = toUpperSafe(ex.prueba);
-  $('fVence').textContent = toUpperSafe(ex.vencimiento);
+  // Si el usuario ya editó esta fecha en sesión, respeta su valor libre
+  setExtDateField('fPrueba', ex.prueba, { iso: ex._pruebaIso || '' });
+  setExtDateField('fVence', ex.vencimiento, { iso: ex._venceIso || '' });
 
-  const hidro = dateStatusLabel(ex.prueba);
-  const vence = dateStatusLabel(ex.vencimiento);
-  $('fPrueba').closest('.chip')?.classList.toggle('chip-alert', hidro.kind !== 'ok');
-  $('fVence').closest('.chip')?.classList.toggle('chip-alert', vence.kind !== 'ok');
-
-  $('observaciones').value = ex.obsDefault && !/^_+/.test(ex.obsDefault) ? toUpperSafe(ex.obsDefault) : '';
+  const keepEditFields = editingIndex >= 0 && registry[editingIndex]?.n === ex.n;
+  if (!keepEditFields) {
+    $('observaciones').value = ex.obsDefault && !/^_+/.test(ex.obsDefault)
+      ? clipObs(ex.obsDefault)
+      : '';
+    syncObsCount();
+    resetAnoms(true, ex.tipo);
+    estado = 'OPERATIVO';
+    [...($('estadoSeg')?.children || [])].forEach((b) => {
+      b.classList.toggle('on', b.dataset.v === 'OPERATIVO');
+    });
+  }
   $('extFields').hidden = false;
   $('anomSection').hidden = false;
-  resetAnoms(true, ex.tipo);
-  alertExtDates(ex);
+  alertExtDates({
+    ...ex,
+    prueba: $('fPrueba').value,
+    vencimiento: $('fVence').value
+  });
+}
+
+function formatMonthYear(raw) {
+  const d = parseMonthYear(raw);
+  if (!d) {
+    // Si viene ISO yyyy-mm-dd
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(raw || ''))) {
+      return monthYearFromIso(raw);
+    }
+    const s = toUpperSafe(raw);
+    return s || '';
+  }
+  return `${MONTH_SHORT[d.getMonth()].toUpperCase()}-${String(d.getFullYear()).slice(-2)}`;
+}
+
+function monthYearFromIso(iso) {
+  const parts = String(iso || '').split('-').map(Number);
+  if (parts.length < 2 || !parts[0] || !parts[1]) return '';
+  const y = parts[0];
+  const m = parts[1];
+  if (m < 1 || m > 12) return '';
+  return `${MONTH_SHORT[m - 1].toUpperCase()}-${String(y).slice(-2)}`;
+}
+
+function isoFromMonthYear(raw) {
+  const d = parseMonthYear(raw);
+  if (!d) return todayISO();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}-01`;
+}
+
+function setExtDateField(id, raw, { animate = false, iso = '' } = {}) {
+  // PDF / registro: siempre MON-YY (formato del formato oficial)
+  const hasUserIso = Boolean(iso && /^\d{4}-\d{2}-\d{2}$/.test(iso));
+  let pdfVal = '';
+  if (hasUserIso) {
+    pdfVal = monthYearFromIso(iso);
+  } else if (raw) {
+    pdfVal = formatMonthYear(raw) || toUpperSafe(raw);
+  }
+  // ISO para reabrir calendario (si no eligió día, usa día 1 del mes)
+  const resolvedIso = hasUserIso ? iso : (pdfVal ? isoFromMonthYear(pdfVal) : '');
+
+  const input = $(id);
+  const isoInput = $(`${id}Iso`);
+  const label = $(`${id}Label`);
+  if (input) input.value = pdfVal;
+  if (isoInput) isoInput.value = resolvedIso;
+  if (label) {
+    // Si eligió en el calendario → se ve DD/MM/AAAA (cambio obvio)
+    // Si viene del catálogo → se ve JUN-29
+    const visible = hasUserIso ? formatFecha(iso) : (pdfVal || '—');
+    label.textContent = visible;
+    if (animate && visible && visible !== '—') {
+      label.classList.remove('date-flash');
+      void label.offsetWidth;
+      label.classList.add('date-flash');
+    }
+  }
+  refreshDateChipAlerts();
+}
+
+function syncEditedDatesToSources(fieldId, pdfValue, iso) {
+  const n = Number($('extSelect')?.value || 0);
+  if (!n) return;
+  const key = fieldId === 'fPrueba' ? 'prueba' : 'vencimiento';
+  const isoKey = fieldId === 'fPrueba' ? '_pruebaIso' : '_venceIso';
+
+  const cat = catalog.find((x) => x.n === n);
+  if (cat) {
+    cat[key] = pdfValue;
+    cat[isoKey] = iso;
+  }
+  const reg = registry.find((x) => x.n === n);
+  if (reg) {
+    reg[key] = pdfValue;
+    reg[isoKey] = iso;
+    persistState();
+    scheduleLivePdfRefresh();
+  }
+}
+
+function refreshDateChipAlerts() {
+  const prueba = $('fPrueba')?.value || '';
+  const vence = $('fVence')?.value || '';
+  const hidro = dateStatusLabel(prueba);
+  const venc = dateStatusLabel(vence);
+  $('pruebaBtn')?.classList.toggle('chip-alert', hidro.kind !== 'ok');
+  $('venceBtn')?.classList.toggle('chip-alert', venc.kind !== 'ok');
+}
+
+function applyExtDateFromTemp() {
+  if (fechaPickerTarget !== 'fPrueba' && fechaPickerTarget !== 'fVence') return false;
+  if (!tempDate) return false;
+  // Cualquier día del calendario es libre y válido
+  const pdfValue = monthYearFromIso(tempDate);
+  if (!pdfValue) {
+    toast('Fecha no válida');
+    return false;
+  }
+  setExtDateField(fechaPickerTarget, pdfValue, { animate: true, iso: tempDate });
+  syncEditedDatesToSources(fechaPickerTarget, pdfValue, tempDate);
+  const shown = formatFecha(tempDate);
+  toast(fechaPickerTarget === 'fPrueba' ? `Prueba: ${shown}` : `Vencimiento: ${shown}`);
+  closeModal('fechaModal');
+  fechaPickerTarget = 'inspeccion';
+  return true;
+}
+
+function openFechaPicker(target) {
+  fechaPickerTarget = target || 'inspeccion';
+  if (fechaPickerTarget === 'inspeccion') {
+    tempDate = $('fecha').value || todayISO();
+    if ($('fechaKicker')) $('fechaKicker').textContent = 'Inspección';
+    if ($('fechaModalTitle')) $('fechaModalTitle').textContent = 'Fecha';
+  } else {
+    const isoSaved = $(`${fechaPickerTarget}Iso`)?.value || '';
+    const current = $(fechaPickerTarget)?.value || '';
+    tempDate = isoSaved || isoFromMonthYear(current) || todayISO();
+    if ($('fechaKicker')) $('fechaKicker').textContent = 'Extintor';
+    if ($('fechaModalTitle')) {
+      $('fechaModalTitle').textContent = fechaPickerTarget === 'fPrueba'
+        ? 'Prueba hidrostática'
+        : 'Vencimiento';
+    }
+  }
+  const [yy, mm] = String(tempDate).split('-').map(Number);
+  calCursor = new Date(yy || new Date().getFullYear(), (mm || 1) - 1, 1);
+  renderCalendar();
+  openModal('fechaModal');
 }
 
 function renderRegistry() {
   updateProgress();
   fillSelect();
   $('pdfBtn').disabled = registry.length === 0;
+
+  const pager = $('regPager');
+  const totalPages = Math.max(1, Math.ceil(registry.length / REG_PAGE_SIZE));
+  if (regPage >= totalPages) regPage = totalPages - 1;
+  if (regPage < 0) regPage = 0;
+
   if (!registry.length) {
     $('regList').innerHTML = '<li class="empty">Aún no hay extintores agregados</li>';
+    if (pager) pager.hidden = true;
+    pdfLiveSession = false;
+    persistState();
     return;
   }
+
+  const start = regPage * REG_PAGE_SIZE;
+  const slice = registry.slice(start, start + REG_PAGE_SIZE);
+
   // Orden de análisis: 1º, 2º, 3º… (aunque el extintor sea el Nº 15)
-  $('regList').innerHTML = registry.map((row, idx) => `
-    <li>
+  $('regList').innerHTML = slice.map((row, localIdx) => {
+    const idx = start + localIdx;
+    const editing = editingIndex === idx;
+    return `
+    <li class="${editing ? 'editing' : ''}">
       <div>
         <b>${idx + 1}º · Ext. Nº ${row.n}</b> · ${toUpperSafe(row.codigo)}<br>
         <small>${toUpperSafe(row.area)}</small>
       </div>
       <div class="meta">
         <div>${row.estado}</div>
-        <button type="button" class="rm" data-i="${idx}">Quitar</button>
+        <div class="reg-actions">
+          <button type="button" class="ed" data-i="${idx}">Editar</button>
+          <button type="button" class="rm" data-i="${idx}">Quitar</button>
+        </div>
       </div>
-    </li>
-  `).join('');
+    </li>`;
+  }).join('');
+
+  if (pager) {
+    pager.hidden = registry.length <= REG_PAGE_SIZE;
+    const label = $('regPageLabel');
+    if (label) label.textContent = `${regPage + 1} / ${totalPages}`;
+    if ($('regPrev')) $('regPrev').disabled = regPage <= 0;
+    if ($('regNext')) $('regNext').disabled = regPage >= totalPages - 1;
+  }
+  persistState();
+  scheduleLivePdfRefresh();
+}
+
+function buildRowFromForm(ex, orden) {
+  const pruebaVal = ($('fPrueba')?.value || '').trim().toUpperCase() || toUpperSafe(ex.prueba);
+  const venceVal = ($('fVence')?.value || '').trim().toUpperCase() || toUpperSafe(ex.vencimiento);
+  return {
+    ...ex,
+    prueba: pruebaVal,
+    vencimiento: venceVal,
+    _pruebaIso: $('fPruebaIso')?.value || '',
+    _venceIso: $('fVenceIso')?.value || '',
+    orden,
+    anomalias: { ...anomValues },
+    estado,
+    observaciones: clipObs($('observaciones').value.trim())
+  };
 }
 
 function addCurrent() {
@@ -277,32 +618,51 @@ function addCurrent() {
   if (!ex) return toast('Selecciona un extintor');
   if (!$('responsable').value.trim()) return toast('Completa el responsable');
   if (!$('cargo').value.trim()) return toast('Completa el cargo');
-  if (registry.some((r) => r.n === ex.n)) return toast('Ese extintor ya está en el registro');
+
+  const isEdit = editingIndex >= 0 && editingIndex < registry.length;
+  if (!isEdit && registry.some((r) => r.n === ex.n)) {
+    return toast('Ese extintor ya está en el registro');
+  }
+  if (isEdit) {
+    const other = registry.findIndex((r, i) => r.n === ex.n && i !== editingIndex);
+    if (other >= 0) return toast('Ese extintor ya está en el registro');
+  }
+
+  if (isEdit) {
+    const orden = editingIndex + 1;
+    registry[editingIndex] = buildRowFromForm(ex, orden);
+    const savedN = ex.n;
+    editingIndex = -1;
+    setAddBtnLabel();
+    clearExtForm();
+    renderRegistry();
+    notifyUser('QBerries · Registro', `Extintor Nº ${savedN} actualizado`);
+    return;
+  }
 
   const orden = registry.length + 1;
-  registry.push({
-    ...ex,
-    orden,
-    anomalias: { ...anomValues },
-    estado,
-    observaciones: $('observaciones').value.trim().toUpperCase()
-  });
+  registry.push(buildRowFromForm(ex, orden));
+  // Ir a la última página para ver el nuevo ítem
+  regPage = Math.floor((registry.length - 1) / REG_PAGE_SIZE);
+  clearExtForm();
   renderRegistry();
   notifyUser('QBerries · Registro', `${orden}º en el orden · Extintor Nº ${ex.n} agregado`);
-  selectExt('');
   $('pdfBtn').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function metaInspeccion() {
   const responsable = $('responsable').value.trim().toUpperCase();
-  const trab = ($('trabajadores').value.trim() || '800').replace(/[^\d]/g, '') || '800';
+  let trab = ($('trabajadores').value || '').trim();
+  if (!trab) trab = '800';
+  // Si solo escribieron el número, antepone >= (el prefijo ya se ve en pantalla)
+  if (!/^>=/.test(trab) && !/^≥/.test(trab)) trab = `>=${trab}`;
   return {
     responsable,
     cargo: $('cargo').value.trim().toUpperCase(),
     fecha: formatFecha($('fecha').value),
     hora: $('hora').value,
     firma: '', // firma queda vacía en el PDF
-    trabajadores: `>=${trab}`
+    trabajadores: trab.toUpperCase()
   };
 }
 
@@ -398,20 +758,57 @@ $('estadoSeg').addEventListener('click', (e) => {
 
 $('addBtn').addEventListener('click', addCurrent);
 $('regList').addEventListener('click', (e) => {
+  const editBtn = e.target.closest('button.ed');
+  if (editBtn) {
+    loadRegistryRow(Number(editBtn.dataset.i));
+    return;
+  }
   const btn = e.target.closest('button.rm');
   if (!btn) return;
-  registry.splice(Number(btn.dataset.i), 1);
+  const idx = Number(btn.dataset.i);
+  if (editingIndex === idx) clearExtForm();
+  else if (editingIndex > idx) editingIndex -= 1;
+  registry.splice(idx, 1);
   registry.forEach((r, i) => { r.orden = i + 1; });
   renderRegistry();
 });
 
-$('fechaBtn').addEventListener('click', () => {
-  tempDate = $('fecha').value || todayISO();
-  const [yy, mm] = tempDate.split('-').map(Number);
-  calCursor = new Date(yy, mm - 1, 1);
-  renderCalendar();
-  openModal('fechaModal');
+$('regPrev')?.addEventListener('click', () => {
+  if (regPage <= 0) return;
+  regPage -= 1;
+  renderRegistry();
 });
+$('regNext')?.addEventListener('click', () => {
+  const totalPages = Math.max(1, Math.ceil(registry.length / REG_PAGE_SIZE));
+  if (regPage >= totalPages - 1) return;
+  regPage += 1;
+  renderRegistry();
+});
+
+$('observaciones')?.addEventListener('input', () => {
+  const el = $('observaciones');
+  if (!el) return;
+  const start = el.selectionStart;
+  el.value = clipObs(el.value);
+  syncObsCount();
+  try { el.setSelectionRange(start, start); } catch (_) {}
+});
+
+['responsable', 'cargo', 'trabajadores'].forEach((id) => {
+  $(id)?.addEventListener('change', () => { persistState(); scheduleLivePdfRefresh(); });
+  $(id)?.addEventListener('blur', () => { persistState(); scheduleLivePdfRefresh(); });
+  $(id)?.addEventListener('input', () => { scheduleLivePdfRefresh(); });
+});
+window.addEventListener('online', updateNetBadge);
+window.addEventListener('offline', updateNetBadge);
+window.addEventListener('pagehide', persistState);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') persistState();
+});
+
+$('fechaBtn').addEventListener('click', () => openFechaPicker('inspeccion'));
+$('pruebaBtn')?.addEventListener('click', () => openFechaPicker('fPrueba'));
+$('venceBtn')?.addEventListener('click', () => openFechaPicker('fVence'));
 $('calPrev').addEventListener('click', () => {
   calCursor.setMonth(calCursor.getMonth() - 1);
   renderCalendar();
@@ -425,12 +822,23 @@ $('calGrid').addEventListener('click', (e) => {
   if (!btn) return;
   tempDate = btn.dataset.iso;
   renderCalendar();
+  // En prueba/vencimiento: al tocar el día ya cambia y cierra
+  if (fechaPickerTarget === 'fPrueba' || fechaPickerTarget === 'fVence') {
+    applyExtDateFromTemp();
+  }
 });
 $('fechaOk').addEventListener('click', () => {
   if (!tempDate) return toast('Elige una fecha');
+  if (fechaPickerTarget === 'fPrueba' || fechaPickerTarget === 'fVence') {
+    applyExtDateFromTemp();
+    return;
+  }
   $('fecha').value = tempDate;
   $('fechaLabel').textContent = formatFecha(tempDate);
   closeModal('fechaModal');
+  fechaPickerTarget = 'inspeccion';
+  persistState();
+  scheduleLivePdfRefresh();
 });
 
 $('horaBtn').addEventListener('click', () => {
@@ -456,6 +864,8 @@ $('horaOk').addEventListener('click', () => {
   $('hora').value = v;
   $('horaLabel').textContent = v;
   closeModal('horaModal');
+  persistState();
+  scheduleLivePdfRefresh();
 });
 
 document.querySelectorAll('[data-close]').forEach((el) => {
@@ -505,7 +915,7 @@ function schedulePdfRedraw() {
   }, 120);
 }
 
-async function renderPdfToCanvases(blob) {
+async function renderPdfToCanvases(blob, { resetZoom = true } = {}) {
   const stage = $('pdfStage');
   stage.innerHTML = '<p class="pdf-loading">Dibujando PDF…</p>';
 
@@ -519,25 +929,99 @@ async function renderPdfToCanvases(blob) {
 
   const data = await blob.arrayBuffer();
   pdfDocProxy = await window.pdfjsLib.getDocument({ data }).promise;
-  pdfFitW = Math.max(320, ($('pdfViewport').clientWidth || 360) - 24);
-  pdfZoom = 1;
+  // Ancho casi al 100% del visor (hoja ajustada, sin franjas laterales grandes)
+  pdfFitW = Math.max(300, ($('pdfViewport').clientWidth || 360) - 8);
+  if (resetZoom) pdfZoom = 1;
   await redrawPdfPages();
 }
 
-async function openPdfPreview(blob, filename) {
+function setPdfLiveStatus(text, kind = '') {
+  const el = $('pdfLiveStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('updating', kind === 'updating');
+  el.classList.toggle('ok', kind === 'ok');
+}
+
+function isPdfModalOpen() {
+  const modal = $('pdfModal');
+  return Boolean(modal && !modal.hidden);
+}
+
+async function openPdfPreview(blob, filename, { resetScroll = true, resetZoom = true } = {}) {
   if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
   pdfBlobUrl = URL.createObjectURL(blob);
   pdfFilename = filename;
-  pdfZoom = 1;
+  const wasOpen = isPdfModalOpen();
   openModal('pdfModal');
-  $('pdfViewport').scrollTop = 0;
-  $('pdfViewport').scrollLeft = 0;
+  if (resetScroll || !wasOpen) {
+    $('pdfViewport').scrollTop = 0;
+    $('pdfViewport').scrollLeft = 0;
+  }
   try {
-    await renderPdfToCanvases(blob);
+    await renderPdfToCanvases(blob, { resetZoom: resetZoom || !wasOpen });
+    setPdfLiveStatus('En vivo', 'ok');
   } catch (err) {
     console.error(err);
     $('pdfStage').innerHTML = '<p class="pdf-loading">Error al dibujar. Usa Descargar u Abrir.</p>';
+    setPdfLiveStatus('Error', '');
   }
+}
+
+let livePdfTimer = null;
+let livePdfBusy = false;
+let livePdfQueued = false;
+let pdfLiveSession = false; // tras el primer PDF, cada cambio regenera
+
+async function regeneratePdfLive({ open = false, notify = false } = {}) {
+  if (!registry.length) return null;
+  if (!window.jspdf?.jsPDF) return null;
+  const meta = metaInspeccion();
+  if (!meta.responsable || !meta.cargo || !meta.fecha || !meta.hora) return null;
+
+  if (livePdfBusy) {
+    livePdfQueued = true;
+    return null;
+  }
+  livePdfBusy = true;
+  if (isPdfModalOpen() || open) setPdfLiveStatus('Actualizando…', 'updating');
+  try {
+    const result = await window.generateInspectionPDF({ meta, rows: registry, anomalias: ANOMALIAS });
+    pdfLiveSession = true;
+    const modalOpen = isPdfModalOpen();
+    const shouldShow = open || modalOpen;
+    if (shouldShow) {
+      await openPdfPreview(result.blob, result.filename, {
+        resetScroll: open && !modalOpen,
+        resetZoom: open && !modalOpen
+      });
+    } else {
+      if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
+      pdfBlobUrl = URL.createObjectURL(result.blob);
+      pdfFilename = result.filename;
+    }
+    if (notify) await notifyUser('QBerries · PDF listo', 'Registro de inspección generado');
+    return result;
+  } catch (err) {
+    console.error(err);
+    if (open || isPdfModalOpen()) setPdfLiveStatus('Error', '');
+    throw err;
+  } finally {
+    livePdfBusy = false;
+    if (livePdfQueued) {
+      livePdfQueued = false;
+      scheduleLivePdfRefresh();
+    }
+  }
+}
+
+function scheduleLivePdfRefresh() {
+  if (!pdfLiveSession && !isPdfModalOpen()) return;
+  if (!registry.length) return;
+  clearTimeout(livePdfTimer);
+  livePdfTimer = setTimeout(() => {
+    regeneratePdfLive({ open: false }).catch(() => {});
+  }, 320);
 }
 
 $('pdfZoomIn').addEventListener('click', () => {
@@ -612,10 +1096,7 @@ $('pdfBtn').addEventListener('click', async () => {
   try {
     $('pdfBtn').disabled = true;
     $('pdfBtn').textContent = 'Generando…';
-    // PDF: posiciones fijas 1–46 (el Nº 9 llena la fila 9, no el orden de revisión)
-    const result = await window.generateInspectionPDF({ meta, rows: registry, anomalias: ANOMALIAS });
-    openPdfPreview(result.blob, result.filename);
-    await notifyUser('QBerries · PDF listo', 'Registro de inspección generado');
+    await regeneratePdfLive({ open: true, notify: true });
   } catch (err) {
     console.error(err);
     toast('No se pudo generar el PDF');
@@ -913,20 +1394,59 @@ tempMin = Math.round(mm / 5) * 5 % 60;
 if (!localStorage.getItem('qb_ext_data_version') && localDataVersion) {
   localStorage.setItem('qb_ext_data_version', localDataVersion);
 }
+markStandalone();
+updateNetBadge();
+syncObsCount();
+resetAnoms();
+const restored = restoreState();
 renderRegistry();
+if (restored && registry.length) {
+  toast(`Avance recuperado · ${registry.length} extintor(es)`);
+}
 enforceMobileOnly();
 window.addEventListener('resize', enforceMobileOnly);
+window.matchMedia('(display-mode: standalone)').addEventListener?.('change', markStandalone);
 refreshIcons();
 setFabUpdateUi();
 refreshInstallUi();
+persistState();
+
+function setupServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    refreshing = true;
+    persistState();
+    location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js')
+    .then((reg) => {
+      const askUpdate = () => {
+        if (reg.waiting) {
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+      };
+      if (reg.waiting) askUpdate();
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            nw.postMessage({ type: 'SKIP_WAITING' });
+          }
+        });
+      });
+      reg.update().catch(() => {});
+      setInterval(() => reg.update().catch(() => {}), 60 * 1000);
+    })
+    .catch(() => {});
+}
 
 window.addEventListener('load', () => {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js')
-      .then((reg) => reg.update().catch(() => {}))
-      .catch(() => {});
-  }
+  setupServiceWorker();
   refreshInstallUi();
   // Revisa la nube en segundo plano (aunque aún esté en splash)
   checkCloudVersion({ silent: true });
+  setInterval(() => checkCloudVersion({ silent: true }), 2 * 60 * 1000);
 });

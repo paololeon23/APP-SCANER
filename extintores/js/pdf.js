@@ -28,9 +28,9 @@ async function loadImg(path) {
   });
 }
 
-/** Sí = ✓ · No = X · N/A = NA (celda roja) */
+/** Sí = check · No = X · N/A = NA (celda roja) */
 function mark(v) {
-  if (v === 'Sí') return '✓';
+  if (v === 'Sí') return 'CHK'; // se dibuja con ZapfDingbats (Helvetica no tiene ✓)
   if (v === 'No') return 'X';
   if (v === 'N/A') return 'NA';
   return '';
@@ -66,8 +66,11 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();  // 210
   const pageH = doc.internal.pageSize.getHeight(); // 297
-  const m = 3.5;
-  const usable = pageW - m * 2;
+  // Laterales 6 mm; OBS un poco más ancha (sin exagerar).
+  const mX = 6;
+  const mY = 2.8;
+  const m = mX; // alias horizontal (x de tablas)
+  const usable = pageW - mX * 2;
 
   let logo = null;
   let extImg = null;
@@ -75,7 +78,7 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
   try { extImg = await loadImg('assets/extintor.png'); } catch (e) { console.warn(e); }
 
   const allRows = padRows(rows);
-  let y = m;
+  let y = mY;
 
   const strokeRect = (x, y0, w, h) => {
     doc.setDrawColor(0);
@@ -89,12 +92,24 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
 
   const putText = (x, y0, w, h, text, opts = {}) => {
     const size = opts.size || 5;
-    doc.setFont('helvetica', opts.bold ? 'bold' : 'normal');
-    doc.setFontSize(size);
     const color = opts.color || [0, 0, 0];
     doc.setTextColor(color[0], color[1], color[2]);
     const raw = String(text ?? '');
     if (!raw) return;
+
+    // Check real (✓) con ZapfDingbats — Helvetica no lo trae
+    if (raw === 'CHK') {
+      doc.setFont('zapfdingbats', 'normal');
+      doc.setFontSize(Math.max(4.2, size * 1.0));
+      const ty = y0 + h / 2 + size * 0.12;
+      doc.text('4', x + w / 2, ty, { align: 'center' }); // '4' = ✔ en ZapfDingbats
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(0);
+      return;
+    }
+
+    doc.setFont('helvetica', opts.bold ? 'bold' : 'normal');
+    doc.setFontSize(size);
     const pad = 0.28;
     const lines = doc.splitTextToSize(raw, Math.max(1.4, w - pad * 2));
     const lineH = size * 0.33;
@@ -138,23 +153,32 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
     });
   };
 
-  // Columnas compactas
-  const leftW = [6.5, 9.5, 17.5, 23, 7, 8.5, 10.5, 10.5];
+  // OBS un poco más ancha que el mínimo original, menos que el ajuste fuerte (28)
+  const leftW = [7, 9.5, 18, 22, 7.5, 8.5, 10.5, 10.5];
   const leftSum = leftW.reduce((a, b) => a + b, 0);
   const anomN = 17;
-  const anomW = 2.45;
-  const anomTotal = anomW * anomN;
   const estadoW = 11;
-  const obsW = Math.max(9, usable - leftSum - anomTotal - estadoW);
+  const obsTarget = 18;
+  const anomBudget = Math.max(36, usable - leftSum - estadoW - obsTarget);
+  const anomW = Math.floor((anomBudget / anomN) * 100) / 100;
+  const anomTotal = anomW * anomN;
+  const obsW = Math.max(obsTarget, usable - leftSum - anomTotal - estadoW);
   const colWs = [...leftW, ...Array(anomN).fill(anomW), estadoW, obsW];
+  // Corrige redondeo: el sobrante va SIEMPRE a OBS
+  const colSum = colWs.reduce((a, b) => a + b, 0);
+  if (Math.abs(colSum - usable) > 0.01) {
+    colWs[colWs.length - 1] += (usable - colSum);
+  }
 
   const drawHeader = () => {
-    y = m;
-    const hh = 11;
-    const logoW = 18;
-    const metaW = 40;
+    y = mY;
+    const metaRows = 5;
+    const metaRowH = 1.85;
+    const hh = metaRows * metaRowH; // ~9.25 — más bajo
+    const logoW = 16;
+    const metaW = 42;
     const midW = usable - logoW - metaW;
-    const logoSize = 8.5;
+    const logoSize = 7.2;
     const metaX = m + logoW + midW;
 
     strokeRect(m, y, usable, hh);
@@ -180,56 +204,67 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
 
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(0);
-    doc.setFontSize(6);
-    doc.text('FORMATO', m + logoW + midW / 2, y + 4.2, { align: 'center' });
-    doc.setFontSize(7.8);
-    doc.text('REGISTRO DE INSPECCIÓN DE EXTINTORES', m + logoW + midW / 2, y + 8.2, { align: 'center' });
+    doc.setFontSize(6.2);
+    doc.text('FORMATO', m + logoW + midW / 2, y + hh * 0.38, { align: 'center' });
+    doc.setFontSize(8);
+    doc.text('REGISTRO DE INSPECCIÓN DE EXTINTORES', m + logoW + midW / 2, y + hh * 0.72, { align: 'center' });
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(4.1);
-    [
+    // Meta: cada fila cerrada con línea (mini tabla)
+    const metaLines = [
       'Código: QB-GH-FOR-013',
       'Versión: 01',
       'Fecha de Revisión: 12/05/2026',
       'Fecha de Aprobación: 12/05/2026',
       'Página: —'
-    ].forEach((t, i) => doc.text(t, metaX + 1.1, y + 2.1 + i * 1.75));
+    ];
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(4.2);
+    metaLines.forEach((t, i) => {
+      const ry = y + i * metaRowH;
+      if (i > 0) {
+        doc.setDrawColor(0);
+        doc.setLineWidth(0.12);
+        doc.line(metaX, ry, metaX + metaW, ry);
+      }
+      putText(metaX, ry, metaW, metaRowH, t, { size: 4.2, center: false, bold: false });
+    });
 
-    y += hh + 0.25;
+    y += hh + 0.2;
   };
 
   const drawEmployerAndDetails = () => {
-    cell(m, y, usable, 2.0, 'DATOS DEL EMPLEADOR', { bold: true, fill: true, center: true, size: 4.2 });
-    y += 2.0;
+    cell(m, y, usable, 2.15, 'DATOS DEL EMPLEADOR', { bold: true, fill: true, center: true, size: 5.2 });
+    y += 2.15;
     const eW = [usable * 0.22, usable * 0.12, usable * 0.28, usable * 0.26, usable * 0.12];
-    rowCells(m, y, 1.9, eW, [
+    rowCells(m, y, 2.05, eW, [
       'RAZÓN SOCIAL O DENOMINACIÓN SOCIAL', 'RUC',
       'DOMICILIO (Dirección, distrito, departamento, provincia)',
       'ACTIVIDAD ECONÓMICA', 'Nº TRABAJADORES'
-    ], eW.map(() => ({ bold: true, size: 2.3, center: true, fill: true })));
-    y += 1.9;
-    rowCells(m, y, 2.9, eW, [
+    ], eW.map(() => ({ bold: true, size: 2.9, center: true, fill: true })));
+    y += 2.05;
+    rowCells(m, y, 3.1, eW, [
       'QBERRIES S.A.C.', '20610879943',
       'JR. BOLIVAR NRO. 634 LA LIBERTAD - TRUJILLO - TRUJILLO',
       'CULTIVO DE FRUTAS TROPICALES Y SUBTROPICALES',
       meta.trabajadores || '>=800'
-    ], eW.map(() => ({ size: 3.0, center: true })));
-    y += 2.9;
+    ], eW.map(() => ({ size: 3.6, center: true })));
+    y += 3.1;
 
-    cell(m, y, usable, 2.0, 'DETALLES DE LA INSPECCIÓN', { bold: true, fill: true, center: true, size: 4.2 });
-    y += 2.0;
-    const dW = [usable * 0.28, usable * 0.2, usable * 0.14, usable * 0.14, usable * 0.24];
-    rowCells(m, y, 1.9, dW, ['RESPONSABLE DE LA INSPECCIÓN', 'CARGO', 'FECHA', 'HORA', 'FIRMA'],
-      dW.map(() => ({ bold: true, size: 2.6, center: true, fill: true })));
-    y += 1.9;
-    rowCells(m, y, 2.9, dW, [meta.responsable, meta.cargo, meta.fecha, meta.hora, ''],
-      dW.map(() => ({ size: 3.3, center: true })));
-    y += 3.05;
+    cell(m, y, usable, 2.15, 'DETALLES DE LA INSPECCIÓN', { bold: true, fill: true, center: true, size: 5.2 });
+    y += 2.15;
+    // FIRMA más ancha y más alta (arriba); abajo de las 46 ya está bien
+    const dW = [usable * 0.26, usable * 0.18, usable * 0.12, usable * 0.12, usable * 0.32];
+    rowCells(m, y, 2.05, dW, ['RESPONSABLE DE LA INSPECCIÓN', 'CARGO', 'FECHA', 'HORA', 'FIRMA'],
+      dW.map(() => ({ bold: true, size: 3.2, center: true, fill: true })));
+    y += 2.05;
+    rowCells(m, y, 7.2, dW, [meta.responsable, meta.cargo, meta.fecha, meta.hora, ''],
+      dW.map(() => ({ size: 4.0, center: true })));
+    y += 7.35;
   };
 
   const drawTableHead = () => {
-    const topH = 1.85;
-    const botH = 1.85;
+    const topH = 2.0;
+    const botH = 2.0;
     const h = topH + botH;
     fillRect(m, y, usable, h);
     strokeRect(m, y, usable, h);
@@ -240,23 +275,23 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
       'P. HIDRO', 'VENC.'
     ];
     headers.forEach((lab, i) => {
-      putText(x, y, leftW[i], h, lab, { bold: true, size: 2.7, center: true });
+      putText(x, y, leftW[i], h, lab, { bold: true, size: 3.3, center: true });
       x += leftW[i];
       doc.line(x, y, x, y + h);
     });
 
-    putText(x, y, anomTotal, topH, 'ANOMALÍAS', { bold: true, size: 3.5, center: true });
+    putText(x, y, anomTotal, topH, 'ANOMALÍAS', { bold: true, size: 4.2, center: true });
     doc.line(x, y + topH, x + anomTotal, y + topH);
     for (let i = 1; i <= anomN; i++) {
-      putText(x + (i - 1) * anomW, y + topH, anomW, botH, String(i), { bold: true, size: 2.9, center: true });
+      putText(x + (i - 1) * anomW, y + topH, anomW, botH, String(i), { bold: true, size: 3.4, center: true });
       if (i < anomN) doc.line(x + i * anomW, y + topH, x + i * anomW, y + h);
     }
     x += anomTotal;
     doc.line(x, y, x, y + h);
-    putText(x, y, estadoW, h, 'ESTADO', { bold: true, size: 2.9, center: true });
+    putText(x, y, estadoW, h, 'ESTADO', { bold: true, size: 3.5, center: true });
     x += estadoW;
     doc.line(x, y, x, y + h);
-    putText(x, y, obsW, h, 'OBS.', { bold: true, size: 2.9, center: true });
+    putText(x, y, obsW, h, 'OBS.', { bold: true, size: 3.5, center: true });
     y += h;
   };
 
@@ -265,8 +300,9 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
       row.n, row.codigo, row.area, row.ubicacion, row.tipo,
       row.capacidad, row.prueba, row.vencimiento
     ];
+    // Solo data de las 46 filas (no encabezados): letra un poco más grande
     const leftOpts = leftW.map((_, i) => ({
-      size: i === 2 || i === 3 ? 2.6 : 2.8,
+      size: i === 2 || i === 3 ? 3.9 : 4.2,
       center: true
     }));
     const anomOpts = [];
@@ -275,7 +311,7 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
       texts.push(mk);
       if (mk === 'NA') {
         anomOpts.push({
-          size: 2.6,
+          size: 3.8,
           center: true,
           bold: true,
           fill: true,
@@ -283,16 +319,16 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
           color: [255, 255, 255]
         });
       } else {
-        anomOpts.push({ size: 3.2, center: true, bold: true });
+        anomOpts.push({ size: 4.6, center: true, bold: true });
       }
     }
     texts.push(row.estado || '');
-    texts.push(row.observaciones || '');
+    texts.push(String(row.observaciones || '').slice(0, 22));
     const allOpts = [
       ...leftOpts,
       ...anomOpts,
-      { size: 2.7, center: true, bold: true },
-      { size: 2.4, center: true }
+      { size: 4.0, center: true, bold: true },
+      { size: 3.7, center: true }
     ];
     rowCells(m, y, rowH, colWs, texts, allOpts);
     y += rowH;
@@ -320,109 +356,133 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
       'Otros (indicar)'
     ];
 
-  // Pie oficial compacto (reserva exacta)
+  // Pie igual al formato original (foto | ANOMALÍAS / ESTADO en 1 fila / RESPONSABLE)
   const FOOTER = {
-    imgW: 34,
-    imgH: 22,
-    estadoH: 1.9,
-    notesH: 4.4,
-    respTitleH: 2.0,
-    respLabH: 1.8,
-    respValH: 4.2,
-    gap: 0.55
+    imgW: 38,
+    imgH: 28,
+    estadoH: 5.0, // más bajo: sin aire debajo del texto
+    estadoLabelW: 22,
+    respTitleH: 2.3,
+    respLabH: 2.2,
+    respValH: 9.5, // más alto para firmar
+    gap: 0
   };
   const footerH =
-    FOOTER.imgH + FOOTER.gap +
-    FOOTER.estadoH + FOOTER.notesH + FOOTER.gap +
-    FOOTER.respTitleH + FOOTER.respLabH + FOOTER.respValH + 0.3;
+    FOOTER.imgH +
+    FOOTER.estadoH +
+    FOOTER.respTitleH + FOOTER.respLabH + FOOTER.respValH + 0.2;
 
   const drawLegendAndFooter = () => {
     const legendTop = y;
     const imgW = FOOTER.imgW;
     const imgH = FOOTER.imgH;
-    const headH = 2.0;
+    const headH = 2.3;
     const cols = 3;
-    const perCol = Math.ceil(legendList.length / cols); // 6
+    const perCol = 6; // 1-6 | 7-12 | 13-17
     const bodyH = imgH - headH;
     const rowHLeg = bodyH / perCol;
+    const numW = 4.2; // columna angosta del número
 
-    // Marco exterior completo: foto + tabla (cerrado como el formato)
+    // Bloque superior: foto (izq) + tabla ANOMALÍAS (der)
     strokeRect(m, legendTop, usable, imgH);
+    doc.setDrawColor(0);
+    doc.setLineWidth(0.12);
     doc.line(m + imgW, legendTop, m + imgW, legendTop + imgH);
 
-    // Foto de extintores
     if (extImg) {
       try {
-        doc.addImage(extImg, 'PNG', m + 0.55, legendTop + 0.55, imgW - 1.1, imgH - 1.1);
+        doc.addImage(extImg, 'PNG', m + 0.7, legendTop + 0.7, imgW - 1.4, imgH - 1.4);
       } catch (e) {
         console.warn('Extintor PDF', e);
       }
     }
 
-    // Tabla ANOMALÍAS cerrada (header + celdas con líneas H/V)
     const legX = m + imgW;
     const legW = usable - imgW;
-    const colW = legW / cols;
+    // Cada bloque: [nº | texto]; 3 bloques cierran exacto a legW
+    const blockW = legW / cols;
+    const textW = blockW - numW;
 
+    // Header ANOMALÍAS (cerrado)
     fillRect(legX, legendTop, legW, headH);
-    doc.setDrawColor(0);
-    doc.setLineWidth(0.12);
-    doc.line(legX, legendTop + headH, legX + legW, legendTop + headH);
-    putText(legX, legendTop, legW, headH, 'ANOMALÍAS', { bold: true, center: true, size: 4.4 });
+    strokeRect(legX, legendTop, legW, headH);
+    putText(legX, legendTop, legW, headH, 'ANOMALÍAS', { bold: true, center: true, size: 5.4 });
 
-    // Verticales de columnas
-    for (let c = 1; c < cols; c++) {
-      doc.line(legX + c * colW, legendTop + headH, legX + c * colW, legendTop + imgH);
+    // Celdas cerradas una por una: nº + texto (hasta el borde derecho)
+    for (let col = 0; col < cols; col++) {
+      const blockX = legX + col * blockW;
+      for (let row = 0; row < perCol; row++) {
+        const i = col * perCol + row;
+        const cy = legendTop + headH + row * rowHLeg;
+        const nx = blockX;
+        const tx = blockX + numW;
+
+        // Celda número (cerrada)
+        strokeRect(nx, cy, numW, rowHLeg);
+        // Celda texto (cerrada)
+        strokeRect(tx, cy, textW, rowHLeg);
+
+        if (i < legendList.length) {
+          putText(nx, cy, numW, rowHLeg, String(i + 1), {
+            size: 3.4,
+            center: true,
+            bold: true
+          });
+          putText(tx, cy, textW, rowHLeg, legendList[i], {
+            size: 3.05,
+            center: false,
+            bold: false
+          });
+        }
+      }
     }
-    // Horizontales de filas (cierra cada celda)
-    for (let r = 1; r < perCol; r++) {
-      const ly = legendTop + headH + r * rowHLeg;
-      doc.line(legX, ly, legX + legW, ly);
-    }
+    // Marco exterior derecho/inferior de la tabla de anomalías (cierre total)
+    strokeRect(legX, legendTop + headH, legW, bodyH);
 
-    // Texto por celda
-    for (let i = 0; i < perCol * cols; i++) {
-      const col = Math.floor(i / perCol);
-      const row = i % perCol;
-      const cx = legX + col * colW;
-      const cy = legendTop + headH + row * rowHLeg;
-      const text = legendList[i] ? `${i + 1}. ${legendList[i]}` : '';
-      if (!text) continue;
-      putText(cx, cy, colW, rowHLeg, text, { size: 2.85, center: false, bold: false });
-    }
+    y = legendTop + imgH;
 
-    y = legendTop + imgH + FOOTER.gap;
+    // ESTADO (*): UNA sola fila — etiqueta izq + texto der (como el original)
+    const estH = FOOTER.estadoH;
+    const estLabW = FOOTER.estadoLabelW;
+    fillRect(m, y, estLabW, estH);
+    strokeRect(m, y, usable, estH);
+    doc.line(m + estLabW, y, m + estLabW, y + estH);
+    putText(m, y, estLabW, estH, 'ESTADO (*)', { bold: true, center: true, size: 5.0 });
 
-    // ESTADO (*)
-    cell(m, y, usable, FOOTER.estadoH, 'ESTADO (*)', { bold: true, fill: true, size: 4.0 });
-    y += FOOTER.estadoH;
-    strokeRect(m, y, usable, FOOTER.notesH);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(3.4);
-    doc.setTextColor(0);
+    const noteX = m + estLabW;
+    const noteW = usable - estLabW;
     const notes = [
       'Operativo: Cuando la anomalía no interviene en su funcionamiento como la N°1, N°8 y otros como aquello relacionado con la señalética.',
       'Inoperativo: Todas las anomalías no descritas en operativa.'
     ];
-    let ny = y + 1.45;
+    // Texto centrado verticalmente en la celda (sin hueco abajo)
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(3.7);
+    doc.setTextColor(0);
+    const noteLines = [];
     notes.forEach((n) => {
-      const lines = doc.splitTextToSize(n, usable - 2);
-      doc.text(lines, m + 0.9, ny);
-      ny += lines.length * 1.55 + 0.25;
+      noteLines.push(...doc.splitTextToSize(n, noteW - 2.0));
     });
-    y += FOOTER.notesH + FOOTER.gap;
+    const lineH = 1.45;
+    let ny = y + (estH - noteLines.length * lineH) / 2 + lineH * 0.85;
+    noteLines.forEach((ln) => {
+      doc.text(ln, noteX + 1.0, ny);
+      ny += lineH;
+    });
+    y += estH;
 
-    // RESPONSABLE DEL REGISTRO
+    // RESPONSABLE DEL REGISTRO (igual al original)
     cell(m, y, usable, FOOTER.respTitleH, 'RESPONSABLE DEL REGISTRO', {
-      bold: true, fill: true, center: true, size: 4.2
+      bold: true, fill: true, center: true, size: 5.2
     });
     y += FOOTER.respTitleH;
-    const rW = [usable * 0.34, usable * 0.24, usable * 0.18, usable * 0.24];
+    // Proporciones originales: nombres ~50%, cargo, fecha, firma
+    const rW = [usable * 0.42, usable * 0.18, usable * 0.14, usable * 0.26];
     rowCells(m, y, FOOTER.respLabH, rW, ['APELLIDOS Y NOMBRES', 'CARGO', 'FECHA', 'FIRMA'],
-      rW.map(() => ({ bold: true, size: 2.9, center: true, fill: true })));
+      rW.map(() => ({ bold: true, size: 3.6, center: true, fill: true })));
     y += FOOTER.respLabH;
     rowCells(m, y, FOOTER.respValH, rW, [meta.responsable, meta.cargo, meta.fecha, ''],
-      rW.map(() => ({ size: 3.8, center: true })));
+      rW.map(() => ({ size: 4.6, center: true })));
   };
 
   // UNA SOLA HOJA
@@ -431,7 +491,7 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
   drawTableHead();
 
   const tableTop = y;
-  const bottomLimit = pageH - m - footerH;
+  const bottomLimit = pageH - mY - footerH;
   // Filas bajas y uniformes para que entre el pie completo
   const rowH = Math.max(2.55, (bottomLimit - tableTop) / TOTAL_SLOTS);
   // Si el cálculo diera de más y empujara el pie, forzar al espacio exacto
@@ -441,17 +501,15 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
   allRows.forEach((row) => drawDataRow(row, finalRowH));
   drawLegendAndFooter();
 
-  // Página 01 de 01 (meta header)
-  const metaW = 40;
+  // Página 01 de 01 (última fila de la mini tabla meta)
+  const metaW = 42;
+  const metaRowH = 1.85;
   const metaX = m + usable - metaW;
-  const pageY = m + 2.1 + 4 * 1.75;
+  const pageRowY = mY + 4 * metaRowH;
   doc.setPage(1);
   doc.setFillColor(255, 255, 255);
-  doc.rect(metaX + 1.0, pageY - 1.9, metaW - 2.4, 2.6, 'F');
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(4.1);
-  doc.setTextColor(0);
-  doc.text('Página: 01 de 01', metaX + 1.1, pageY);
+  doc.rect(metaX + 0.35, pageRowY + 0.15, metaW - 0.7, metaRowH - 0.3, 'F');
+  putText(metaX, pageRowY, metaW, metaRowH, 'Página: 01 de 01', { size: 4.2, center: false });
 
   const filename = `QB-GH-FOR-013_Inspeccion_Extintores_${(meta.fecha || 'sin-fecha').replace(/\//g, '-')}.pdf`;
   return {

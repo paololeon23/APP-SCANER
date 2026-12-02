@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qberries-extintores-v24';
+const CACHE_NAME = 'qberries-extintores-v48';
 const ASSETS = [
   './',
   './index.html',
@@ -17,7 +17,14 @@ const ASSETS = [
 ];
 
 function isNetworkFirst(url) {
-  return /\/version\.json(?:$|\?)/.test(url) || /\/js\/data-extintores\.js(?:$|\?)/.test(url);
+  return /\/version\.json(?:$|\?)/.test(url)
+    || /\/js\/data-extintores\.js(?:$|\?)/.test(url)
+    || /\/js\/app\.js(?:$|\?)/.test(url)
+    || /\/js\/pdf\.js(?:$|\?)/.test(url)
+    || /\/css\/styles\.css(?:$|\?)/.test(url)
+    || /\/index\.html(?:$|\?)/.test(url)
+    || /\/manifest\.webmanifest(?:$|\?)/.test(url)
+    || /\/extintores\/?$/.test(url);
 }
 
 self.addEventListener('install', (event) => {
@@ -46,7 +53,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() => caches.match(event.request).then((c) => c || caches.match('./index.html')))
     );
     return;
   }
