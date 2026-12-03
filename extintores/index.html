@@ -115,7 +115,10 @@
             <div class="card-title">Extintor</div>
             <p class="card-sub">Seleccione el equipo a inspeccionar.</p>
           </div>
-          <button type="button" id="addExtBtn" class="icon-plus-btn" aria-label="Agregar extintor local" title="Agregar extintor">+</button>
+          <div class="ext-head-actions">
+            <button type="button" id="editExtBtn" class="icon-ext-btn icon-edit-btn" aria-label="Editar extintor local" title="Editar local" hidden>✎</button>
+            <button type="button" id="addExtBtn" class="icon-ext-btn icon-plus-btn" aria-label="Agregar extintor local" title="Agregar extintor">+</button>
+          </div>
         </div>
         <div class="field">
           <span>Nº de extintor</span>
@@ -305,11 +308,14 @@
         <button type="button" class="modal-x" data-close="fechaModal" aria-label="Cerrar">✕</button>
       </div>
       <div class="cal-nav">
-        <button type="button" id="calPrev" class="cal-nav-btn">‹</button>
-        <div id="calTitle" class="cal-title">—</div>
-        <button type="button" id="calNext" class="cal-nav-btn">›</button>
+        <button type="button" id="calPrevYear" class="cal-nav-btn cal-nav-jump" aria-label="Año anterior">«</button>
+        <button type="button" id="calPrev" class="cal-nav-btn" aria-label="Anterior">‹</button>
+        <button type="button" id="calTitle" class="cal-title cal-title-btn" aria-label="Elegir mes o año">—</button>
+        <button type="button" id="calNext" class="cal-nav-btn" aria-label="Siguiente">›</button>
+        <button type="button" id="calNextYear" class="cal-nav-btn cal-nav-jump" aria-label="Año siguiente">»</button>
       </div>
-      <div class="cal-week">
+      <p class="cal-hint" id="calHint">Toca el mes/año para cambiar más rápido</p>
+      <div class="cal-week" id="calWeek">
         <span>LU</span><span>MA</span><span>MI</span><span>JU</span><span>VI</span><span>SA</span><span>DO</span>
       </div>
       <div id="calGrid" class="cal-grid"></div>

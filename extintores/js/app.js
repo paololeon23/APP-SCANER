@@ -46,6 +46,7 @@ const registry = [];
 let estado = 'OPERATIVO';
 let anomValues = {};
 let calCursor = new Date();
+let calView = 'days'; // days | months | years
 let tempDate = '';
 let tempHour = 8;
 let tempMin = 30;
@@ -298,6 +299,7 @@ function applyDraft(draft) {
 
     if ($('observaciones')) $('observaciones').value = clipObs(draft.observaciones || '');
     syncObsCount();
+    syncEditExtBtn();
     return true;
   } finally {
     skipDateAlerts = false;
@@ -443,6 +445,15 @@ function nextSuggestedExtN() {
   return Math.max(BASE_SLOTS, maxN) + 1;
 }
 
+function syncEditExtBtn() {
+  const btn = $('editExtBtn');
+  if (!btn) return;
+  const n = Number($('extSelect')?.value || 0);
+  const ex = catalog.find((x) => Number(x.n) === n);
+  const canEdit = Boolean(ex && ex._local);
+  btn.hidden = !canEdit;
+}
+
 function openNuevoExtModal(prefill = null) {
   const ex = prefill || null;
   $('nxN').value = ex ? String(ex.n) : String(nextSuggestedExtN());
@@ -504,6 +515,7 @@ function saveNuevoExtFromModal() {
   toast(n > BASE_SLOTS
     ? `Ext. Nº ${n} guardado local · irá en hoja ${Math.ceil(n / BASE_SLOTS)}`
     : `Ext. Nº ${n} guardado en este celular`);
+  syncEditExtBtn();
   schedulePersist();
 }
 
@@ -545,6 +557,7 @@ function clearExtForm({ keepEditing = false } = {}) {
   syncObsCount();
   if ($('extFields')) $('extFields').hidden = true;
   if ($('anomSection')) $('anomSection').hidden = true;
+  syncEditExtBtn();
 }
 
 function loadRegistryRow(idx) {
@@ -652,6 +665,7 @@ function onExtChange() {
   if (!ex) {
     $('extFields').hidden = true;
     $('anomSection').hidden = true;
+    syncEditExtBtn();
     return;
   }
   $('fCodigo').textContent = toUpperSafe(ex.codigo);
@@ -678,6 +692,7 @@ function onExtChange() {
   $('extFields').hidden = false;
   $('anomSection').hidden = false;
   schedulePersist();
+  syncEditExtBtn();
   alertExtDates({
     ...ex,
     prueba: $('fPrueba').value,
@@ -819,6 +834,7 @@ function openFechaPicker(target) {
   }
   const [yy, mm] = String(tempDate).split('-').map(Number);
   calCursor = new Date(yy || new Date().getFullYear(), (mm || 1) - 1, 1);
+  calView = 'days';
   renderCalendar();
   openModal('fechaModal');
 }
@@ -945,10 +961,54 @@ function metaInspeccion() {
   };
 }
 
+function yearDecadeStart(y) {
+  return Math.floor(y / 12) * 12;
+}
+
 function renderCalendar() {
   const y = calCursor.getFullYear();
   const m = calCursor.getMonth();
-  $('calTitle').textContent = `${MONTHS[m]} ${y}`;
+  const week = $('calWeek');
+  const hint = $('calHint');
+  const grid = $('calGrid');
+  const title = $('calTitle');
+
+  if (week) week.hidden = calView !== 'days';
+  if (hint) {
+    hint.textContent = calView === 'days'
+      ? 'Toca el mes/año para cambiar más rápido'
+      : calView === 'months'
+        ? 'Elige el mes · toca el año para ver años'
+        : 'Elige el año';
+  }
+
+  if (calView === 'months') {
+    if (title) title.textContent = String(y);
+    grid.className = 'cal-grid cal-grid-months';
+    grid.innerHTML = MONTHS.map((name, i) => {
+      const on = i === m ? ' on' : '';
+      const short = name.slice(0, 3);
+      return `<button type="button" class="cal-pill${on}" data-month="${i}">${short}</button>`;
+    }).join('');
+    return;
+  }
+
+  if (calView === 'years') {
+    const start = yearDecadeStart(y);
+    if (title) title.textContent = `${start} – ${start + 11}`;
+    grid.className = 'cal-grid cal-grid-years';
+    const cells = [];
+    for (let yy = start; yy < start + 12; yy++) {
+      const on = yy === y ? ' on' : '';
+      cells.push(`<button type="button" class="cal-pill${on}" data-year="${yy}">${yy}</button>`);
+    }
+    grid.innerHTML = cells.join('');
+    return;
+  }
+
+  // Vista días
+  if (title) title.textContent = `${MONTHS[m]} ${y}`;
+  grid.className = 'cal-grid';
   const first = new Date(y, m, 1);
   const start = (first.getDay() + 6) % 7;
   const daysInMonth = new Date(y, m + 1, 0).getDate();
@@ -969,7 +1029,7 @@ function renderCalendar() {
     ].filter(Boolean).join(' ');
     cells.push(`<button type="button" class="${cls}" data-iso="${iso}">${d}</button>`);
   }
-  $('calGrid').innerHTML = cells.join('');
+  grid.innerHTML = cells.join('');
 }
 
 function openModal(id) {
@@ -1038,6 +1098,15 @@ $('estadoSeg').addEventListener('click', (e) => {
 });
 
 $('addExtBtn')?.addEventListener('click', () => openNuevoExtModal());
+$('editExtBtn')?.addEventListener('click', () => {
+  const n = Number($('extSelect')?.value || 0);
+  const ex = catalog.find((x) => Number(x.n) === n);
+  if (!ex || !ex._local) {
+    toast('Solo se editan extintores nuevos (locales)');
+    return;
+  }
+  openNuevoExtModal(ex);
+});
 $('nxSaveBtn')?.addEventListener('click', saveNuevoExtFromModal);
 ['nxCodigo', 'nxArea', 'nxUbicacion', 'nxTipo', 'nxCapacidad', 'nxObs'].forEach((id) => {
   $(id)?.addEventListener('input', (e) => {
@@ -1107,15 +1176,53 @@ window.addEventListener('scroll', () => schedulePersist(), { passive: true });
 $('fechaBtn').addEventListener('click', () => openFechaPicker('inspeccion'));
 $('pruebaBtn')?.addEventListener('click', () => openFechaPicker('fPrueba'));
 $('venceBtn')?.addEventListener('click', () => openFechaPicker('fVence'));
-$('calPrev').addEventListener('click', () => {
-  calCursor.setMonth(calCursor.getMonth() - 1);
+function shiftCalendar(step) {
+  if (calView === 'years') {
+    calCursor.setFullYear(calCursor.getFullYear() + step * 12);
+  } else if (calView === 'months') {
+    calCursor.setFullYear(calCursor.getFullYear() + step);
+  } else {
+    calCursor.setMonth(calCursor.getMonth() + step);
+  }
+  renderCalendar();
+}
+
+function jumpCalendarYear(step) {
+  if (calView === 'years') {
+    calCursor.setFullYear(calCursor.getFullYear() + step * 12);
+  } else {
+    calCursor.setFullYear(calCursor.getFullYear() + step);
+  }
+  renderCalendar();
+}
+
+$('calPrev')?.addEventListener('click', () => shiftCalendar(-1));
+$('calNext')?.addEventListener('click', () => shiftCalendar(1));
+$('calPrevYear')?.addEventListener('click', () => jumpCalendarYear(-1));
+$('calNextYear')?.addEventListener('click', () => jumpCalendarYear(1));
+
+$('calTitle')?.addEventListener('click', () => {
+  if (calView === 'days') calView = 'months';
+  else if (calView === 'months') calView = 'years';
+  else calView = 'days';
   renderCalendar();
 });
-$('calNext').addEventListener('click', () => {
-  calCursor.setMonth(calCursor.getMonth() + 1);
-  renderCalendar();
-});
+
 $('calGrid').addEventListener('click', (e) => {
+  const yearBtn = e.target.closest('[data-year]');
+  if (yearBtn) {
+    calCursor = new Date(Number(yearBtn.dataset.year), calCursor.getMonth(), 1);
+    calView = 'months';
+    renderCalendar();
+    return;
+  }
+  const monthBtn = e.target.closest('[data-month]');
+  if (monthBtn) {
+    calCursor = new Date(calCursor.getFullYear(), Number(monthBtn.dataset.month), 1);
+    calView = 'days';
+    renderCalendar();
+    return;
+  }
   const btn = e.target.closest('.cal-day[data-iso]');
   if (!btn) return;
   tempDate = btn.dataset.iso;
