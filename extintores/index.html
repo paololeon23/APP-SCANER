@@ -110,9 +110,12 @@
       </section>
 
       <section class="card">
-        <div class="card-head">
-          <div class="card-title">Extintor</div>
-          <p class="card-sub">Seleccione el equipo a inspeccionar.</p>
+        <div class="card-head row-between">
+          <div>
+            <div class="card-title">Extintor</div>
+            <p class="card-sub">Seleccione el equipo a inspeccionar.</p>
+          </div>
+          <button type="button" id="addExtBtn" class="icon-plus-btn" aria-label="Agregar extintor local" title="Agregar extintor">+</button>
         </div>
         <div class="field">
           <span>Nº de extintor</span>
@@ -228,6 +231,68 @@
   </div>
 
   <div id="toast" class="toast" role="status"></div>
+
+  <div id="nuevoExtModal" class="modal" hidden>
+    <div class="modal-backdrop" data-close="nuevoExtModal"></div>
+    <div class="modal-sheet" role="dialog" aria-label="Nuevo extintor">
+      <div class="modal-head">
+        <div>
+          <strong>Nuevo extintor</strong>
+        </div>
+        <button type="button" class="modal-x" data-close="nuevoExtModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="nuevo-ext-form">
+        <label class="field">
+          <span>Nº de extintor (*)</span>
+          <input id="nxN" type="number" min="1" step="1" inputmode="numeric" placeholder="Ej. 47">
+        </label>
+        <label class="field">
+          <span>Código (*)</span>
+          <input id="nxCodigo" type="text" class="upper-input" placeholder="Ej. 1316">
+        </label>
+        <label class="field">
+          <span>Área (*)</span>
+          <input id="nxArea" type="text" class="upper-input" placeholder="Área / zona">
+        </label>
+        <label class="field">
+          <span>Ubicación (*)</span>
+          <input id="nxUbicacion" type="text" class="upper-input" placeholder="Interior / Exterior…">
+        </label>
+        <div class="chip-row two">
+          <label class="field">
+            <span>Tipo (*)</span>
+            <input id="nxTipo" type="text" class="upper-input" placeholder="PQS / CO2">
+          </label>
+          <label class="field">
+            <span>Capacidad (*)</span>
+            <input id="nxCapacidad" type="text" class="upper-input" placeholder="6KG / 10LB">
+          </label>
+        </div>
+        <div class="date-chip-wrap">
+          <div class="chip-row two date-chip-row">
+            <button type="button" class="date-pick-simple" id="nxPruebaBtn" data-date-field="nxPrueba">
+              <span class="date-pick-name">Prueba hidro</span>
+              <span class="date-card-value" id="nxPruebaLabel">Elegir fecha</span>
+            </button>
+            <button type="button" class="date-pick-simple" id="nxVenceBtn" data-date-field="nxVence">
+              <span class="date-pick-name">Vencimiento</span>
+              <span class="date-card-value" id="nxVenceLabel">Elegir fecha</span>
+            </button>
+          </div>
+          <input id="nxPrueba" type="hidden" value="">
+          <input id="nxVence" type="hidden" value="">
+          <input id="nxPruebaIso" type="hidden" value="">
+          <input id="nxVenceIso" type="hidden" value="">
+        </div>
+        <label class="field">
+          <span>Obs. por defecto (máx. 22)</span>
+          <input id="nxObs" type="text" class="upper-input" maxlength="22" placeholder="Opcional">
+        </label>
+        <p class="nuevo-ext-hint">Se guarda en este celular. Del Nº 47 en adelante sale en la hoja 2 del PDF (misma plantilla).</p>
+      </div>
+      <button type="button" id="nxSaveBtn" class="btn primary modal-ok">Guardar extintor</button>
+    </div>
+  </div>
 
   <div id="fechaModal" class="modal" hidden>
     <div class="modal-backdrop" data-close="fechaModal"></div>

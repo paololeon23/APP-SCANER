@@ -44,21 +44,43 @@ function emptyRow(n) {
   };
 }
 
-function padRows(rows) {
+/** Rellena exactamente `count` filas desde startN (hoja 1 = 1..46, hoja 2 = 47..92…). */
+function padRowsRange(rows, startN, count) {
+  const endN = startN + count - 1;
   const byN = new Map();
   (rows || []).forEach((r) => {
     const n = Number(r.n);
-    if (n >= 1 && n <= TOTAL_SLOTS) byN.set(n, r);
+    if (n >= startN && n <= endN) byN.set(n, r);
   });
   const out = [];
-  for (let n = 1; n <= TOTAL_SLOTS; n++) {
+  for (let n = startN; n <= endN; n++) {
     out.push(byN.has(n) ? { ...byN.get(n), n } : emptyRow(n));
   }
   return out;
 }
 
+function padRows(rows) {
+  return padRowsRange(rows, 1, TOTAL_SLOTS);
+}
+
+function pageCountForRows(rows) {
+  let highest = TOTAL_SLOTS;
+  (rows || []).forEach((r) => {
+    const n = Number(r.n);
+    if (Number.isFinite(n) && n > highest) highest = n;
+  });
+  return Math.max(1, Math.ceil(highest / TOTAL_SLOTS));
+}
+
+function pageLabelText(page, total) {
+  const p = String(page).padStart(2, '0');
+  const t = String(total).padStart(2, '0');
+  return `Página: ${p} de ${t}`;
+}
+
 /**
- * PDF VERTICAL A4 — 1 hoja: encabezado + 46 filas + pie oficial.
+ * PDF VERTICAL A4 — hoja 1 idéntica (46 filas).
+ * Si hay Nº > 46, agrega hojas copia (47–92, …) sin alterar el layout.
  * Sí=✓ · No=X · N/A=celda roja · Firma vacía
  */
 window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows, anomalias }) {
@@ -77,7 +99,7 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
   try { logo = await loadImg('assets/logo-qberries.png'); } catch (e) { console.warn(e); }
   try { extImg = await loadImg('assets/extintor.png'); } catch (e) { console.warn(e); }
 
-  const allRows = padRows(rows);
+  const totalPages = pageCountForRows(rows);
   let y = mY;
 
   const strokeRect = (x, y0, w, h) => {
@@ -485,31 +507,37 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
       rW.map(() => ({ size: 4.6, center: true })));
   };
 
-  // UNA SOLA HOJA
-  drawHeader();
-  drawEmployerAndDetails();
-  drawTableHead();
-
-  const tableTop = y;
-  const bottomLimit = pageH - mY - footerH;
-  // Filas bajas y uniformes para que entre el pie completo
-  const rowH = Math.max(2.55, (bottomLimit - tableTop) / TOTAL_SLOTS);
-  // Si el cálculo diera de más y empujara el pie, forzar al espacio exacto
-  const fitRowH = (bottomLimit - tableTop) / TOTAL_SLOTS;
-  const finalRowH = Math.min(rowH, fitRowH);
-
-  allRows.forEach((row) => drawDataRow(row, finalRowH));
-  drawLegendAndFooter();
-
-  // Página 01 de 01 (última fila de la mini tabla meta)
+  // Hoja 1 = siempre el mismo layout 1–46.
+  // Hojas extra = misma plantilla, solo cambian los Nº (47–92, …).
   const metaW = 42;
   const metaRowH = 1.85;
   const metaX = m + usable - metaW;
   const pageRowY = mY + 4 * metaRowH;
-  doc.setPage(1);
-  doc.setFillColor(255, 255, 255);
-  doc.rect(metaX + 0.35, pageRowY + 0.15, metaW - 0.7, metaRowH - 0.3, 'F');
-  putText(metaX, pageRowY, metaW, metaRowH, 'Página: 01 de 01', { size: 4.2, center: false });
+
+  for (let page = 1; page <= totalPages; page++) {
+    if (page > 1) doc.addPage();
+    const startN = (page - 1) * TOTAL_SLOTS + 1;
+    const pageRows = padRowsRange(rows, startN, TOTAL_SLOTS);
+
+    drawHeader();
+    drawEmployerAndDetails();
+    drawTableHead();
+
+    const tableTop = y;
+    const bottomLimit = pageH - mY - footerH;
+    // Filas bajas y uniformes para que entre el pie completo (igual hoja 1)
+    const rowH = Math.max(2.55, (bottomLimit - tableTop) / TOTAL_SLOTS);
+    const fitRowH = (bottomLimit - tableTop) / TOTAL_SLOTS;
+    const finalRowH = Math.min(rowH, fitRowH);
+
+    pageRows.forEach((row) => drawDataRow(row, finalRowH));
+    drawLegendAndFooter();
+
+    doc.setPage(page);
+    doc.setFillColor(255, 255, 255);
+    doc.rect(metaX + 0.35, pageRowY + 0.15, metaW - 0.7, metaRowH - 0.3, 'F');
+    putText(metaX, pageRowY, metaW, metaRowH, pageLabelText(page, totalPages), { size: 4.2, center: false });
+  }
 
   const filename = `QB-GH-FOR-013_Inspeccion_Extintores_${(meta.fecha || 'sin-fecha').replace(/\//g, '-')}.pdf`;
   return {

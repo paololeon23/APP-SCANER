@@ -36,6 +36,11 @@ let cloudHasUpdate = false;
 const OBS_MAX = 22;
 const REG_PAGE_SIZE = 5;
 const STORE_KEY = 'qb_ext_inspeccion_v1';
+const CATALOG_STORE_KEY = 'qb_ext_catalog_v1';
+const CUSTOM_STORE_KEY = 'qb_ext_custom_v1';
+const BASE_SLOTS = 46;
+let persistTimer = null;
+let skipDateAlerts = false;
 
 const registry = [];
 let estado = 'OPERATIVO';
@@ -50,7 +55,11 @@ let pdfZoom = 1;
 let fabOpen = false;
 let updateBusy = false;
 let deferredInstallPrompt = null;
-let fechaPickerTarget = 'inspeccion'; // inspeccion | fPrueba | fVence
+let fechaPickerTarget = 'inspeccion'; // inspeccion | fPrueba | fVence | nxPrueba | nxVence
+
+function isExtDateTarget(t) {
+  return t === 'fPrueba' || t === 'fVence' || t === 'nxPrueba' || t === 'nxVence';
+}
 let editingIndex = -1;
 let regPage = 0;
 
@@ -135,6 +144,7 @@ function dateStatusLabel(raw) {
 }
 
 async function alertExtDates(ex) {
+  if (skipDateAlerts) return;
   const hidro = dateStatusLabel(ex.prueba);
   const vence = dateStatusLabel(ex.vencimiento);
   const parts = [
@@ -166,9 +176,10 @@ function fillSelect() {
   $('extSelectMenu').innerHTML = catalog.map((ex) => {
     const isDone = done.has(ex.n) && ex.n !== editingN;
     return `
-    <button type="button" class="cselect-option${isDone ? ' done' : ''}" role="option" data-value="${ex.n}" ${isDone ? 'disabled' : ''}>
+    <button type="button" class="cselect-option${isDone ? ' done' : ''}${ex._local ? ' local' : ''}" role="option" data-value="${ex.n}" ${isDone ? 'disabled' : ''}>
       <span class="num">${ex.n}</span>
       <span>${toUpperSafe(ex.area)}</span>
+      ${ex._local && !isDone ? '<span class="opt-local">local</span>' : ''}
       ${isDone ? '<span class="opt-done">✓</span>' : ''}
     </button>`;
   }).join('');
@@ -187,8 +198,30 @@ function syncObsCount() {
   if (counter) counter.textContent = `${String(el.value || '').length}/${OBS_MAX}`;
 }
 
+function collectDraft() {
+  return {
+    extSelect: $('extSelect')?.value || '',
+    extLabel: $('extSelectLabel')?.textContent || '',
+    estado,
+    anomValues: { ...anomValues },
+    observaciones: $('observaciones')?.value || '',
+    fPrueba: $('fPrueba')?.value || '',
+    fVence: $('fVence')?.value || '',
+    fPruebaIso: $('fPruebaIso')?.value || '',
+    fVenceIso: $('fVenceIso')?.value || '',
+    fPruebaLabel: $('fPruebaLabel')?.textContent || '',
+    fVenceLabel: $('fVenceLabel')?.textContent || '',
+    editingIndex,
+    extFieldsVisible: $('extFields') ? !$('extFields').hidden : false,
+    anomVisible: $('anomSection') ? !$('anomSection').hidden : false,
+    scrollY: window.scrollY || 0
+  };
+}
+
 function persistState() {
   try {
+    const appVisible = $('app') && !$('app').hidden;
+    const splashGone = $('splash')?.classList.contains('hide') || $('splash')?.classList.contains('gone');
     const payload = {
       registry,
       meta: {
@@ -200,7 +233,9 @@ function persistState() {
         fechaLabel: $('fechaLabel')?.textContent || '',
         horaLabel: $('horaLabel')?.textContent || ''
       },
+      draft: collectDraft(),
       regPage,
+      enteredApp: Boolean(appVisible || splashGone),
       savedAt: new Date().toISOString()
     };
     localStorage.setItem(STORE_KEY, JSON.stringify(payload));
@@ -209,14 +244,78 @@ function persistState() {
   }
 }
 
+function schedulePersist() {
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => persistState(), 180);
+}
+
+function applyDraft(draft) {
+  if (!draft || typeof draft !== 'object') return false;
+  skipDateAlerts = true;
+  try {
+    editingIndex = Number.isInteger(draft.editingIndex) ? draft.editingIndex : -1;
+    setAddBtnLabel();
+
+    if (draft.anomValues && typeof draft.anomValues === 'object') {
+      anomValues = {};
+      ANOMALIAS.forEach((_, i) => {
+        const n = i + 1;
+        anomValues[n] = draft.anomValues[n] || 'No';
+      });
+    }
+
+    estado = draft.estado === 'INOPERATIVO' ? 'INOPERATIVO' : 'OPERATIVO';
+    [...($('estadoSeg')?.children || [])].forEach((b) => {
+      b.classList.toggle('on', b.dataset.v === estado);
+    });
+
+    const n = Number(draft.extSelect || 0);
+    const ex = catalog.find((x) => x.n === n);
+    if (ex) {
+      $('extSelect').value = String(ex.n);
+      $('extSelectLabel').textContent = draft.extLabel || `Nº ${ex.n} · ${toUpperSafe(ex.area)}`;
+      $('fCodigo').textContent = toUpperSafe(ex.codigo);
+      $('fTipo').textContent = toUpperSafe(ex.tipo);
+      $('fCapacidad').textContent = toUpperSafe(ex.capacidad);
+      $('fArea').textContent = toUpperSafe(ex.area);
+      $('fUbicacion').textContent = toUpperSafe(ex.ubicacion);
+      setExtDateField('fPrueba', draft.fPrueba || ex.prueba, { iso: draft.fPruebaIso || '' });
+      setExtDateField('fVence', draft.fVence || ex.vencimiento, { iso: draft.fVenceIso || '' });
+      if ($('fPruebaLabel') && draft.fPruebaLabel) $('fPruebaLabel').textContent = draft.fPruebaLabel;
+      if ($('fVenceLabel') && draft.fVenceLabel) $('fVenceLabel').textContent = draft.fVenceLabel;
+      if ($('extFields')) $('extFields').hidden = false;
+      if ($('anomSection')) $('anomSection').hidden = false;
+      renderAnoms();
+      fillSelect();
+      [...$('extSelectMenu').querySelectorAll('.cselect-option')].forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.value === String(ex.n));
+      });
+    } else if (draft.extFieldsVisible) {
+      // Sin extintor válido: deja campos ocultos
+      if ($('extFields')) $('extFields').hidden = true;
+      if ($('anomSection')) $('anomSection').hidden = true;
+    }
+
+    if ($('observaciones')) $('observaciones').value = clipObs(draft.observaciones || '');
+    syncObsCount();
+    return true;
+  } finally {
+    skipDateAlerts = false;
+  }
+}
+
 function restoreState() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return false;
+    if (!raw) return null;
     const data = JSON.parse(raw);
-    if (!data || !Array.isArray(data.registry)) return false;
-    registry.length = 0;
-    data.registry.forEach((row) => registry.push(row));
+    if (!data) return null;
+
+    if (Array.isArray(data.registry)) {
+      registry.length = 0;
+      data.registry.forEach((row) => registry.push(row));
+    }
+
     const m = data.meta || {};
     if ($('responsable') && m.responsable != null) $('responsable').value = m.responsable;
     if ($('cargo') && m.cargo != null) $('cargo').value = m.cargo;
@@ -229,12 +328,183 @@ function restoreState() {
       $('hora').value = m.hora;
       if ($('horaLabel')) $('horaLabel').textContent = m.horaLabel || m.hora;
     }
+
     regPage = Number(data.regPage) || 0;
-    return true;
+    applyDraft(data.draft || {});
+    return data;
   } catch (err) {
     console.warn('restoreState', err);
-    return false;
+    return null;
   }
+}
+
+function saveCatalogCache(list, version) {
+  try {
+    localStorage.setItem(CATALOG_STORE_KEY, JSON.stringify({
+      version: String(version || ''),
+      list,
+      savedAt: new Date().toISOString()
+    }));
+  } catch (err) {
+    console.warn('saveCatalogCache', err);
+  }
+}
+
+function loadCatalogCache() {
+  try {
+    const raw = localStorage.getItem(CATALOG_STORE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.list) || !data.list.length) return null;
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
+function catalogFingerprint(list) {
+  return JSON.stringify((list || []).map((x) => ({
+    n: x.n,
+    codigo: x.codigo,
+    area: x.area,
+    ubicacion: x.ubicacion,
+    tipo: x.tipo,
+    capacidad: x.capacidad,
+    prueba: x.prueba,
+    vencimiento: x.vencimiento,
+    obsDefault: x.obsDefault
+  })));
+}
+
+function loadCustomCatalog() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_STORE_KEY);
+    if (!raw) return [];
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((x) => x && Number(x.n) > 0) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveCustomCatalog(list) {
+  try {
+    localStorage.setItem(CUSTOM_STORE_KEY, JSON.stringify(list || []));
+  } catch (err) {
+    console.warn('saveCustomCatalog', err);
+  }
+}
+
+function upsertCustomExt(item) {
+  const list = loadCustomCatalog();
+  const n = Number(item.n);
+  const idx = list.findIndex((x) => Number(x.n) === n);
+  const row = { ...item, n, _local: true };
+  if (idx >= 0) list[idx] = row;
+  else list.push(row);
+  list.sort((a, b) => Number(a.n) - Number(b.n));
+  saveCustomCatalog(list);
+  return list;
+}
+
+function mergeCatalogWithCustom(baseList) {
+  const byN = new Map();
+  (baseList || []).forEach((x) => {
+    if (x && Number(x.n) > 0) byN.set(Number(x.n), { ...x });
+  });
+  loadCustomCatalog().forEach((c) => {
+    const n = Number(c.n);
+    if (!n) return;
+    byN.set(n, { ...(byN.get(n) || {}), ...c, n, _local: true });
+  });
+  return [...byN.values()].sort((a, b) => Number(a.n) - Number(b.n));
+}
+
+function refreshTotal() {
+  let maxN = BASE_SLOTS;
+  catalog.forEach((x) => {
+    const n = Number(x.n);
+    if (n > maxN) maxN = n;
+  });
+  registry.forEach((x) => {
+    const n = Number(x.n);
+    if (n > maxN) maxN = n;
+  });
+  TOTAL = maxN;
+  updateProgress();
+}
+
+function nextSuggestedExtN() {
+  let maxN = 0;
+  catalog.forEach((x) => {
+    const n = Number(x.n);
+    if (n > maxN) maxN = n;
+  });
+  return Math.max(BASE_SLOTS, maxN) + 1;
+}
+
+function openNuevoExtModal(prefill = null) {
+  const ex = prefill || null;
+  $('nxN').value = ex ? String(ex.n) : String(nextSuggestedExtN());
+  $('nxCodigo').value = ex ? (ex.codigo || '') : '';
+  $('nxArea').value = ex ? (ex.area || '') : '';
+  $('nxUbicacion').value = ex ? (ex.ubicacion || '') : '';
+  $('nxTipo').value = ex ? (ex.tipo || '') : '';
+  $('nxCapacidad').value = ex ? (ex.capacidad || '') : '';
+  setExtDateField('nxPrueba', ex ? (ex.prueba || '') : '', { iso: ex?._pruebaIso || '' });
+  setExtDateField('nxVence', ex ? (ex.vencimiento || '') : '', { iso: ex?._venceIso || '' });
+  if (!ex) {
+    if ($('nxPruebaLabel')) $('nxPruebaLabel').textContent = 'Elegir fecha';
+    if ($('nxVenceLabel')) $('nxVenceLabel').textContent = 'Elegir fecha';
+  }
+  $('nxObs').value = ex ? clipObs(ex.obsDefault || '') : '';
+  openModal('nuevoExtModal');
+}
+
+function saveNuevoExtFromModal() {
+  const n = Number($('nxN')?.value);
+  if (!Number.isFinite(n) || n < 1) return toast('Indica un Nº de extintor válido');
+  const codigo = toUpperSafe($('nxCodigo')?.value).trim();
+  const area = toUpperSafe($('nxArea')?.value).trim();
+  const ubicacion = toUpperSafe($('nxUbicacion')?.value).trim();
+  const tipo = toUpperSafe($('nxTipo')?.value).trim();
+  const capacidad = toUpperSafe($('nxCapacidad')?.value).trim();
+  if (!codigo || !area || !ubicacion || !tipo || !capacidad) {
+    return toast('Completa código, área, ubicación, tipo y capacidad');
+  }
+  const pruebaRaw = ($('nxPrueba')?.value || '').trim();
+  const venceRaw = ($('nxVence')?.value || '').trim();
+  const prueba = formatMonthYear(pruebaRaw) || toUpperSafe(pruebaRaw);
+  const vencimiento = formatMonthYear(venceRaw) || toUpperSafe(venceRaw);
+  const item = {
+    n,
+    codigo,
+    area,
+    ubicacion,
+    tipo,
+    capacidad,
+    prueba,
+    vencimiento,
+    _pruebaIso: $('nxPruebaIso')?.value || '',
+    _venceIso: $('nxVenceIso')?.value || '',
+    obsDefault: clipObs($('nxObs')?.value || ''),
+    _local: true
+  };
+  upsertCustomExt(item);
+  const base = catalog
+    .filter((x) => !x._local)
+    .map((x) => {
+      const copy = { ...x };
+      delete copy._local;
+      return copy;
+    });
+  applyCatalog(base, localDataVersion, { quiet: true });
+  closeModal('nuevoExtModal');
+  selectExt(n);
+  toast(n > BASE_SLOTS
+    ? `Ext. Nº ${n} guardado local · irá en hoja ${Math.ceil(n / BASE_SLOTS)}`
+    : `Ext. Nº ${n} guardado en este celular`);
+  schedulePersist();
 }
 
 function updateNetBadge() {
@@ -316,6 +586,7 @@ function loadRegistryRow(idx) {
   syncObsCount();
   $('extFields').hidden = false;
   $('anomSection').hidden = false;
+  schedulePersist();
   $('addBtn')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   toast(`Editando Ext. Nº ${row.n}`);
 }
@@ -406,6 +677,7 @@ function onExtChange() {
   }
   $('extFields').hidden = false;
   $('anomSection').hidden = false;
+  schedulePersist();
   alertExtDates({
     ...ex,
     prueba: $('fPrueba').value,
@@ -504,7 +776,7 @@ function refreshDateChipAlerts() {
 }
 
 function applyExtDateFromTemp() {
-  if (fechaPickerTarget !== 'fPrueba' && fechaPickerTarget !== 'fVence') return false;
+  if (!isExtDateTarget(fechaPickerTarget)) return false;
   if (!tempDate) return false;
   // Cualquier día del calendario es libre y válido
   const pdfValue = monthYearFromIso(tempDate);
@@ -513,10 +785,14 @@ function applyExtDateFromTemp() {
     return false;
   }
   setExtDateField(fechaPickerTarget, pdfValue, { animate: true, iso: tempDate });
-  syncEditedDatesToSources(fechaPickerTarget, pdfValue, tempDate);
+  if (fechaPickerTarget === 'fPrueba' || fechaPickerTarget === 'fVence') {
+    syncEditedDatesToSources(fechaPickerTarget, pdfValue, tempDate);
+  }
   const shown = formatFecha(tempDate);
-  toast(fechaPickerTarget === 'fPrueba' ? `Prueba: ${shown}` : `Vencimiento: ${shown}`);
+  const isPrueba = fechaPickerTarget === 'fPrueba' || fechaPickerTarget === 'nxPrueba';
+  toast(isPrueba ? `Prueba: ${shown}` : `Vencimiento: ${shown}`);
   closeModal('fechaModal');
+  // Si venimos del modal +, no pisar el target de inspección aún
   fechaPickerTarget = 'inspeccion';
   return true;
 }
@@ -525,18 +801,21 @@ function openFechaPicker(target) {
   fechaPickerTarget = target || 'inspeccion';
   if (fechaPickerTarget === 'inspeccion') {
     tempDate = $('fecha').value || todayISO();
-    if ($('fechaKicker')) $('fechaKicker').textContent = 'Inspección';
+    if ($('fechaKicker')) {
+      $('fechaKicker').hidden = false;
+      $('fechaKicker').textContent = 'Inspección';
+    }
     if ($('fechaModalTitle')) $('fechaModalTitle').textContent = 'Fecha';
   } else {
     const isoSaved = $(`${fechaPickerTarget}Iso`)?.value || '';
     const current = $(fechaPickerTarget)?.value || '';
     tempDate = isoSaved || isoFromMonthYear(current) || todayISO();
-    if ($('fechaKicker')) $('fechaKicker').textContent = 'Extintor';
-    if ($('fechaModalTitle')) {
-      $('fechaModalTitle').textContent = fechaPickerTarget === 'fPrueba'
-        ? 'Prueba hidrostática'
-        : 'Vencimiento';
+    // Solo elegir fecha: sin kicker / sin “editar”
+    if ($('fechaKicker')) {
+      $('fechaKicker').textContent = '';
+      $('fechaKicker').hidden = true;
     }
+    if ($('fechaModalTitle')) $('fechaModalTitle').textContent = 'Elegir fecha';
   }
   const [yy, mm] = String(tempDate).split('-').map(Number);
   calCursor = new Date(yy || new Date().getFullYear(), (mm || 1) - 1, 1);
@@ -747,6 +1026,7 @@ $('anomList').addEventListener('click', (e) => {
   if (!btn || !item) return;
   anomValues[Number(item.dataset.n)] = btn.dataset.v;
   renderAnoms();
+  schedulePersist();
 });
 
 $('estadoSeg').addEventListener('click', (e) => {
@@ -754,7 +1034,22 @@ $('estadoSeg').addEventListener('click', (e) => {
   if (!btn) return;
   estado = btn.dataset.v;
   [...$('estadoSeg').children].forEach((b) => b.classList.toggle('on', b === btn));
+  schedulePersist();
 });
+
+$('addExtBtn')?.addEventListener('click', () => openNuevoExtModal());
+$('nxSaveBtn')?.addEventListener('click', saveNuevoExtFromModal);
+['nxCodigo', 'nxArea', 'nxUbicacion', 'nxTipo', 'nxCapacidad', 'nxObs'].forEach((id) => {
+  $(id)?.addEventListener('input', (e) => {
+    const el = e.target;
+    const start = el.selectionStart;
+    el.value = toUpperSafe(el.value);
+    if (id === 'nxObs') el.value = clipObs(el.value);
+    try { el.setSelectionRange(start, start); } catch (_) {}
+  });
+});
+$('nxPruebaBtn')?.addEventListener('click', () => openFechaPicker('nxPrueba'));
+$('nxVenceBtn')?.addEventListener('click', () => openFechaPicker('nxVence'));
 
 $('addBtn').addEventListener('click', addCurrent);
 $('regList').addEventListener('click', (e) => {
@@ -792,19 +1087,22 @@ $('observaciones')?.addEventListener('input', () => {
   el.value = clipObs(el.value);
   syncObsCount();
   try { el.setSelectionRange(start, start); } catch (_) {}
+  schedulePersist();
 });
 
 ['responsable', 'cargo', 'trabajadores'].forEach((id) => {
   $(id)?.addEventListener('change', () => { persistState(); scheduleLivePdfRefresh(); });
   $(id)?.addEventListener('blur', () => { persistState(); scheduleLivePdfRefresh(); });
-  $(id)?.addEventListener('input', () => { scheduleLivePdfRefresh(); });
+  $(id)?.addEventListener('input', () => { schedulePersist(); scheduleLivePdfRefresh(); });
 });
 window.addEventListener('online', updateNetBadge);
 window.addEventListener('offline', updateNetBadge);
 window.addEventListener('pagehide', persistState);
+window.addEventListener('beforeunload', persistState);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') persistState();
 });
+window.addEventListener('scroll', () => schedulePersist(), { passive: true });
 
 $('fechaBtn').addEventListener('click', () => openFechaPicker('inspeccion'));
 $('pruebaBtn')?.addEventListener('click', () => openFechaPicker('fPrueba'));
@@ -822,14 +1120,14 @@ $('calGrid').addEventListener('click', (e) => {
   if (!btn) return;
   tempDate = btn.dataset.iso;
   renderCalendar();
-  // En prueba/vencimiento: al tocar el día ya cambia y cierra
-  if (fechaPickerTarget === 'fPrueba' || fechaPickerTarget === 'fVence') {
+  // En prueba/vencimiento (form o modal +): al tocar el día ya cambia y cierra
+  if (isExtDateTarget(fechaPickerTarget)) {
     applyExtDateFromTemp();
   }
 });
 $('fechaOk').addEventListener('click', () => {
   if (!tempDate) return toast('Elige una fecha');
-  if (fechaPickerTarget === 'fPrueba' || fechaPickerTarget === 'fVence') {
+  if (isExtDateTarget(fechaPickerTarget)) {
     applyExtDateFromTemp();
     return;
   }
@@ -1146,29 +1444,45 @@ function toggleFab() {
   if (fabOpen) checkCloudVersion({ silent: true });
 }
 
-function applyCatalog(list, version) {
+function applyCatalog(list, version, { quiet = false, skipCustomMerge = false } = {}) {
   if (!Array.isArray(list) || !list.length) throw new Error('Catálogo vacío');
-  catalog = list.slice();
-  TOTAL = catalog.length || 46;
+  const merged = skipCustomMerge ? list.slice() : mergeCatalogWithCustom(list);
+  catalog = merged;
   window.EXTINTORES = catalog;
   if (version) {
     localDataVersion = String(version);
     window.EXTINTORES_VERSION = localDataVersion;
     localStorage.setItem('qb_ext_data_version', localDataVersion);
   }
+  // Cachea el catálogo base+locales para offline
+  saveCatalogCache(catalog, localDataVersion);
+  refreshTotal();
   fillSelect();
-  updateProgress();
   const selected = Number($('extSelect')?.value || 0);
   if (selected) {
-    const still = catalog.some((x) => x.n === selected);
-    if (still) selectExt(selected);
-    else {
+    const still = catalog.some((x) => Number(x.n) === selected);
+    if (still) {
+      if (quiet) {
+        const ex = catalog.find((x) => Number(x.n) === selected);
+        if (ex) {
+          $('extSelectLabel').textContent = `Nº ${ex.n} · ${toUpperSafe(ex.area)}`;
+          $('fCodigo').textContent = toUpperSafe(ex.codigo);
+          $('fTipo').textContent = toUpperSafe(ex.tipo);
+          $('fCapacidad').textContent = toUpperSafe(ex.capacidad);
+          $('fArea').textContent = toUpperSafe(ex.area);
+          $('fUbicacion').textContent = toUpperSafe(ex.ubicacion);
+        }
+      } else {
+        selectExt(selected);
+      }
+    } else {
       $('extSelect').value = '';
       $('extSelectLabel').textContent = 'Seleccionar extintor…';
       $('extFields').hidden = true;
       $('anomSection').hidden = true;
     }
   }
+  schedulePersist();
 }
 
 async function fetchCloudVersion() {
@@ -1225,41 +1539,76 @@ async function checkCloudVersion({ silent = false } = {}) {
   }
 }
 
+async function refreshAppShellCache() {
+  const urls = [
+    `./index.html?t=${Date.now()}`,
+    `./css/styles.css?t=${Date.now()}`,
+    `./js/app.js?t=${Date.now()}`,
+    `./js/pdf.js?t=${Date.now()}`,
+    `./js/data-extintores.js?t=${Date.now()}`,
+    `./version.json?t=${Date.now()}`,
+    `./manifest.webmanifest?t=${Date.now()}`
+  ];
+  await Promise.all(urls.map((u) => fetch(u, { cache: 'no-store' }).catch(() => null)));
+}
+
 async function updateFromCloud() {
   if (updateBusy) return;
+  if (!navigator.onLine) {
+    toast('Sin internet · no se puede actualizar');
+    setFabStatus('Sin conexión');
+    return;
+  }
   updateBusy = true;
   const btn = $('fabUpdateBtn');
   if (btn) btn.classList.add('is-busy');
   setFabUpdateUi();
-  setFabStatus('Descargando información…');
+  setFabStatus('Descargando de la nube…');
   try {
+    const beforeFp = catalogFingerprint(catalog);
+    const beforeVer = localDataVersion;
+
     const remote = await fetchCloudVersion();
     const text = await fetchCloudCatalogText();
     const parsed = parseCatalogScript(text);
     const nextVersion = parsed.version || remote.version || String(Date.now());
-    const changed = nextVersion !== localDataVersion;
-    applyCatalog(parsed.list, nextVersion);
+
+    applyCatalog(parsed.list, nextVersion, { quiet: true });
     cloudDataVersion = nextVersion;
     cloudHasUpdate = false;
     localStorage.setItem('qb_ext_last_sync', new Date().toISOString());
 
-    // Actualiza SW / caché de la app si hay versión nueva
+    await refreshAppShellCache();
+
+    // Actualiza SW / caché de la app
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
         try { await reg.update(); } catch (_) { /* */ }
         if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        else if (reg.installing) {
+          reg.installing.addEventListener('statechange', () => {
+            if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          });
+        }
       }
     }
 
+    const afterFp = catalogFingerprint(catalog);
+    const changed = afterFp !== beforeFp || nextVersion !== beforeVer;
+
     setFabUpdateUi();
     setFabStatus(changed
-      ? `Actualizado · v${localDataVersion}`
-      : `Ya estaba al día · v${localDataVersion}`);
-    toast(changed ? 'Información actualizada desde la nube' : 'Sin cambios nuevos');
+      ? `Actualizado · v${localDataVersion} · ${catalog.length} ext.`
+      : `Sincronizado · v${localDataVersion} · ${catalog.length} ext.`);
+    toast(changed
+      ? `Nube aplicada · ${catalog.length} extintores`
+      : `Al día · ${catalog.length} extintores`);
     if (changed) {
-      await notifyUser('QBerries · Catálogo', 'Información de extintores actualizada');
+      await notifyUser('QBerries · Catálogo', `Información actualizada · v${localDataVersion}`);
     }
+    persistState();
+    scheduleLivePdfRefresh();
     closeFab();
   } catch (err) {
     console.error(err);
@@ -1366,12 +1715,20 @@ document.addEventListener('click', (e) => {
   closeFab();
 });
 
-function enterApp() {
+function enterApp({ restoreScroll = false, scrollY = 0 } = {}) {
   const splash = $('splash');
-  if (!splash || splash.classList.contains('hide')) return;
+  if (!splash || splash.classList.contains('hide')) {
+    if ($('app')) $('app').hidden = false;
+    persistState();
+    return;
+  }
   splash.classList.add('hide');
   $('app').hidden = false;
-  window.scrollTo(0, 0);
+  if (restoreScroll) {
+    requestAnimationFrame(() => window.scrollTo(0, Number(scrollY) || 0));
+  } else {
+    window.scrollTo(0, 0);
+  }
   refreshIcons();
   if ('Notification' in window && Notification.permission === 'default') {
     Notification.requestPermission().catch(() => {});
@@ -1379,9 +1736,10 @@ function enterApp() {
   setTimeout(() => splash.classList.add('gone'), 450);
   setFabUpdateUi();
   checkCloudVersion({ silent: true });
+  persistState();
 }
 
-$('startBtn').addEventListener('click', enterApp);
+$('startBtn').addEventListener('click', () => enterApp());
 
 /* Boot */
 $('fecha').value = todayISO();
@@ -1394,14 +1752,48 @@ tempMin = Math.round(mm / 5) * 5 % 60;
 if (!localStorage.getItem('qb_ext_data_version') && localDataVersion) {
   localStorage.setItem('qb_ext_data_version', localDataVersion);
 }
+
+// Catálogo cacheado de la última sync en la nube (prioridad offline) + locales (+)
+const cachedCatalog = loadCatalogCache();
+if (cachedCatalog?.list?.length) {
+  const cachedVer = String(cachedCatalog.version || '');
+  const bundledVer = String(window.EXTINTORES_VERSION || '0');
+  if (!cachedVer || cachedVer >= bundledVer || cachedCatalog.list.length >= catalog.length) {
+    try {
+      const baseCached = (cachedCatalog.list || []).filter((x) => !x._local);
+      applyCatalog(baseCached.length ? baseCached : cachedCatalog.list, cachedVer || bundledVer, { quiet: true });
+    } catch (_) { /* keep bundled */ }
+  }
+} else {
+  applyCatalog(catalog, localDataVersion, { quiet: true });
+}
+refreshTotal();
+
 markStandalone();
 updateNetBadge();
 syncObsCount();
 resetAnoms();
 const restored = restoreState();
 renderRegistry();
-if (restored && registry.length) {
-  toast(`Avance recuperado · ${registry.length} extintor(es)`);
+const hasProgress = Boolean(
+  restored && (
+    (Array.isArray(restored.registry) && restored.registry.length) ||
+    restored.meta?.responsable ||
+    restored.meta?.cargo ||
+    restored.draft?.extSelect ||
+    restored.draft?.observaciones ||
+    restored.enteredApp
+  )
+);
+if (hasProgress) {
+  const parts = [];
+  if (registry.length) parts.push(`${registry.length} ext.`);
+  if (restored.draft?.extSelect) parts.push(`Ext. Nº ${restored.draft.extSelect}`);
+  toast(`Avance recuperado${parts.length ? ' · ' + parts.join(' · ') : ''}`);
+  enterApp({
+    restoreScroll: true,
+    scrollY: restored.draft?.scrollY || 0
+  });
 }
 enforceMobileOnly();
 window.addEventListener('resize', enforceMobileOnly);
