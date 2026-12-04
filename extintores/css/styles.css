@@ -455,9 +455,14 @@ img { -webkit-user-drag: none; user-select: none; }
 .icon-edit-btn {
   background: linear-gradient(145deg, #2a5caa, #4a7fd4);
   box-shadow: 0 6px 14px rgba(42, 92, 170, 0.25);
-  font-size: 0.95rem;
 }
-.icon-edit-btn[hidden] { display: none !important; }
+.icon-del-btn {
+  background: linear-gradient(145deg, #b42318, #e04b3a);
+  box-shadow: 0 6px 14px rgba(180, 35, 24, 0.22);
+}
+.icon-edit-btn[hidden],
+.icon-del-btn[hidden] { display: none !important; }
+.icon-ext-btn svg { display: block; }
 .nuevo-ext-form {
   display: grid;
   gap: 10px;
@@ -465,6 +470,11 @@ img { -webkit-user-drag: none; user-select: none; }
   max-height: min(58vh, 420px);
   overflow: auto;
   padding-right: 2px;
+}
+#nxN.is-locked {
+  background: #f3f5f4;
+  color: #555;
+  pointer-events: none;
 }
 .nuevo-ext-hint {
   margin: 0;
@@ -1482,6 +1492,12 @@ textarea { resize: vertical; min-height: 84px; }
 }
 .splash-btn svg { width: 18px; height: 18px; }
 
+.reg-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
 .reg-list { list-style: none; margin: 0; padding: 0; }
 .reg-list li {
   display: flex;
@@ -1508,11 +1524,16 @@ textarea { resize: vertical; min-height: 84px; }
 .reg-list button.rm,
 .reg-list button.ed {
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
+  min-height: 32px;
   padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
   font-weight: 700;
   font-size: 0.72rem;
-  cursor: pointer;
+  line-height: 1;
 }
 .reg-list button.rm {
   background: #ffe8e8;
@@ -1522,6 +1543,8 @@ textarea { resize: vertical; min-height: 84px; }
   background: #e8f1ff;
   color: #2a5caa;
 }
+.reg-list button.rm svg,
+.reg-list button.ed svg { display: block; flex: 0 0 auto; }
 .reg-pager {
   display: flex;
   align-items: center;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qberries-extintores-v50';
+const CACHE_NAME = 'qberries-extintores-v53';
 const ASSETS = [
   './',
   './index.html',

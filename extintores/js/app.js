@@ -176,11 +176,13 @@ function fillSelect() {
   const done = new Set(registry.map((r) => r.n));
   $('extSelectMenu').innerHTML = catalog.map((ex) => {
     const isDone = done.has(ex.n) && ex.n !== editingN;
+    const isLocal = Boolean(ex._local) || isLocalExtN(ex.n);
+    if (isLocal && !ex._local) ex._local = true;
     return `
-    <button type="button" class="cselect-option${isDone ? ' done' : ''}${ex._local ? ' local' : ''}" role="option" data-value="${ex.n}" ${isDone ? 'disabled' : ''}>
+    <button type="button" class="cselect-option${isDone ? ' done' : ''}${isLocal ? ' local' : ''}" role="option" data-value="${ex.n}" ${isDone ? 'disabled' : ''}>
       <span class="num">${ex.n}</span>
       <span>${toUpperSafe(ex.area)}</span>
-      ${ex._local && !isDone ? '<span class="opt-local">local</span>' : ''}
+      ${isLocal && !isDone ? '<span class="opt-local">local</span>' : ''}
       ${isDone ? '<span class="opt-done">✓</span>' : ''}
     </button>`;
   }).join('');
@@ -409,6 +411,24 @@ function upsertCustomExt(item) {
   return list;
 }
 
+function removeCustomExt(n) {
+  const want = Number(n);
+  const list = loadCustomCatalog().filter((x) => Number(x.n) !== want);
+  saveCustomCatalog(list);
+  return list;
+}
+
+function rebuildCatalogFromBase() {
+  const base = catalog
+    .filter((x) => !x._local)
+    .map((x) => {
+      const copy = { ...x };
+      delete copy._local;
+      return copy;
+    });
+  applyCatalog(base, localDataVersion, { quiet: true });
+}
+
 function mergeCatalogWithCustom(baseList) {
   const byN = new Map();
   (baseList || []).forEach((x) => {
@@ -445,18 +465,41 @@ function nextSuggestedExtN() {
   return Math.max(BASE_SLOTS, maxN) + 1;
 }
 
-function syncEditExtBtn() {
-  const btn = $('editExtBtn');
-  if (!btn) return;
+let editingLocalN = null;
+
+function isLocalExtN(n) {
+  const want = Number(n);
+  if (!want) return false;
+  const ex = catalog.find((x) => Number(x.n) === want);
+  if (ex && ex._local) return true;
+  return loadCustomCatalog().some((x) => Number(x.n) === want);
+}
+
+function syncLocalExtBtns() {
   const n = Number($('extSelect')?.value || 0);
-  const ex = catalog.find((x) => Number(x.n) === n);
-  const canEdit = Boolean(ex && ex._local);
-  btn.hidden = !canEdit;
+  const canLocal = isLocalExtN(n);
+  const editBtn = $('editExtBtn');
+  const delBtn = $('deleteExtBtn');
+  if (editBtn) editBtn.hidden = !canLocal;
+  if (delBtn) delBtn.hidden = !canLocal;
+}
+
+/** @deprecated alias */
+function syncEditExtBtn() {
+  syncLocalExtBtns();
 }
 
 function openNuevoExtModal(prefill = null) {
   const ex = prefill || null;
-  $('nxN').value = ex ? String(ex.n) : String(nextSuggestedExtN());
+  editingLocalN = ex ? Number(ex.n) : null;
+  const title = $('nuevoExtTitle');
+  if (title) title.textContent = ex ? `Editar Ext. Nº ${ex.n}` : 'Nuevo extintor';
+  const nxN = $('nxN');
+  if (nxN) {
+    nxN.value = ex ? String(ex.n) : String(nextSuggestedExtN());
+    nxN.readOnly = Boolean(ex);
+    nxN.classList.toggle('is-locked', Boolean(ex));
+  }
   $('nxCodigo').value = ex ? (ex.codigo || '') : '';
   $('nxArea').value = ex ? (ex.area || '') : '';
   $('nxUbicacion').value = ex ? (ex.ubicacion || '') : '';
@@ -469,11 +512,13 @@ function openNuevoExtModal(prefill = null) {
     if ($('nxVenceLabel')) $('nxVenceLabel').textContent = 'Elegir fecha';
   }
   $('nxObs').value = ex ? clipObs(ex.obsDefault || '') : '';
+  const saveBtn = $('nxSaveBtn');
+  if (saveBtn) saveBtn.textContent = ex ? 'Guardar cambios' : 'Guardar extintor';
   openModal('nuevoExtModal');
 }
 
 function saveNuevoExtFromModal() {
-  const n = Number($('nxN')?.value);
+  const n = editingLocalN != null ? Number(editingLocalN) : Number($('nxN')?.value);
   if (!Number.isFinite(n) || n < 1) return toast('Indica un Nº de extintor válido');
   const codigo = toUpperSafe($('nxCodigo')?.value).trim();
   const area = toUpperSafe($('nxArea')?.value).trim();
@@ -487,6 +532,7 @@ function saveNuevoExtFromModal() {
   const venceRaw = ($('nxVence')?.value || '').trim();
   const prueba = formatMonthYear(pruebaRaw) || toUpperSafe(pruebaRaw);
   const vencimiento = formatMonthYear(venceRaw) || toUpperSafe(venceRaw);
+  const wasEdit = editingLocalN != null;
   const item = {
     n,
     codigo,
@@ -502,20 +548,59 @@ function saveNuevoExtFromModal() {
     _local: true
   };
   upsertCustomExt(item);
-  const base = catalog
-    .filter((x) => !x._local)
-    .map((x) => {
-      const copy = { ...x };
-      delete copy._local;
-      return copy;
-    });
-  applyCatalog(base, localDataVersion, { quiet: true });
+  // Actualiza filas del registro que usan este Nº
+  registry.forEach((row) => {
+    if (Number(row.n) !== n) return;
+    row.codigo = codigo;
+    row.area = area;
+    row.ubicacion = ubicacion;
+    row.tipo = tipo;
+    row.capacidad = capacidad;
+    row.prueba = prueba || row.prueba;
+    row.vencimiento = vencimiento || row.vencimiento;
+    row._pruebaIso = item._pruebaIso || row._pruebaIso;
+    row._venceIso = item._venceIso || row._venceIso;
+    row._local = true;
+  });
+  rebuildCatalogFromBase();
+  editingLocalN = null;
   closeModal('nuevoExtModal');
   selectExt(n);
-  toast(n > BASE_SLOTS
-    ? `Ext. Nº ${n} guardado local · irá en hoja ${Math.ceil(n / BASE_SLOTS)}`
-    : `Ext. Nº ${n} guardado en este celular`);
-  syncEditExtBtn();
+  renderRegistry();
+  toast(wasEdit
+    ? `Ext. Nº ${n} actualizado`
+    : (n > BASE_SLOTS
+      ? `Ext. Nº ${n} guardado local · irá en hoja ${Math.ceil(n / BASE_SLOTS)}`
+      : `Ext. Nº ${n} guardado en este celular`));
+  syncLocalExtBtns();
+  schedulePersist();
+}
+
+function deleteSelectedLocalExt() {
+  const n = Number($('extSelect')?.value || 0);
+  if (!isLocalExtN(n)) {
+    toast('Solo se eliminan extintores agregados con +');
+    return;
+  }
+  const ok = window.confirm(`¿Eliminar Ext. Nº ${n} de este celular?\nTambién se quitará del registro si estaba agregado.`);
+  if (!ok) return;
+  removeCustomExt(n);
+  for (let i = registry.length - 1; i >= 0; i -= 1) {
+    if (Number(registry[i].n) === n) registry.splice(i, 1);
+  }
+  registry.forEach((r, i) => { r.orden = i + 1; });
+  if (editingIndex >= 0) {
+    editingIndex = -1;
+    setAddBtnLabel();
+  }
+  rebuildCatalogFromBase();
+  $('extSelect').value = '';
+  $('extSelectLabel').textContent = 'Seleccionar extintor…';
+  $('extFields').hidden = true;
+  $('anomSection').hidden = true;
+  syncLocalExtBtns();
+  renderRegistry();
+  toast(`Ext. Nº ${n} eliminado`);
   schedulePersist();
 }
 
@@ -843,6 +928,8 @@ function renderRegistry() {
   updateProgress();
   fillSelect();
   $('pdfBtn').disabled = registry.length === 0;
+  const clearBtn = $('clearRegBtn');
+  if (clearBtn) clearBtn.hidden = registry.length === 0;
 
   const pager = $('regPager');
   const totalPages = Math.max(1, Math.ceil(registry.length / REG_PAGE_SIZE));
@@ -873,8 +960,14 @@ function renderRegistry() {
       <div class="meta">
         <div>${row.estado}</div>
         <div class="reg-actions">
-          <button type="button" class="ed" data-i="${idx}">Editar</button>
-          <button type="button" class="rm" data-i="${idx}">Quitar</button>
+          <button type="button" class="ed" data-i="${idx}" aria-label="Editar registro" title="Editar">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <span>Editar</span>
+          </button>
+          <button type="button" class="rm" data-i="${idx}" aria-label="Eliminar del registro" title="Eliminar">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            <span>Eliminar</span>
+          </button>
         </div>
       </div>
     </li>`;
@@ -1037,6 +1130,14 @@ function openModal(id) {
 }
 function closeModal(id) {
   $(id).hidden = true;
+  if (id === 'nuevoExtModal') {
+    editingLocalN = null;
+    const nxN = $('nxN');
+    if (nxN) {
+      nxN.readOnly = false;
+      nxN.classList.remove('is-locked');
+    }
+  }
 }
 
 function renderTimeDigits() {
@@ -1100,13 +1201,16 @@ $('estadoSeg').addEventListener('click', (e) => {
 $('addExtBtn')?.addEventListener('click', () => openNuevoExtModal());
 $('editExtBtn')?.addEventListener('click', () => {
   const n = Number($('extSelect')?.value || 0);
-  const ex = catalog.find((x) => Number(x.n) === n);
-  if (!ex || !ex._local) {
-    toast('Solo se editan extintores nuevos (locales)');
+  if (!isLocalExtN(n)) {
+    toast('Solo se editan extintores agregados con +');
     return;
   }
-  openNuevoExtModal(ex);
+  const ex = catalog.find((x) => Number(x.n) === n)
+    || loadCustomCatalog().find((x) => Number(x.n) === n);
+  if (!ex) return toast('No se encontró el extintor local');
+  openNuevoExtModal({ ...ex, n, _local: true });
 });
+$('deleteExtBtn')?.addEventListener('click', deleteSelectedLocalExt);
 $('nxSaveBtn')?.addEventListener('click', saveNuevoExtFromModal);
 ['nxCodigo', 'nxArea', 'nxUbicacion', 'nxTipo', 'nxCapacidad', 'nxObs'].forEach((id) => {
   $(id)?.addEventListener('input', (e) => {
@@ -1121,6 +1225,21 @@ $('nxPruebaBtn')?.addEventListener('click', () => openFechaPicker('nxPrueba'));
 $('nxVenceBtn')?.addEventListener('click', () => openFechaPicker('nxVence'));
 
 $('addBtn').addEventListener('click', addCurrent);
+function clearEntireRegistry() {
+  if (!registry.length) return;
+  const ok = window.confirm(`¿Vaciar todo el registro (${registry.length} extintor${registry.length === 1 ? '' : 'es'})?`);
+  if (!ok) return;
+  registry.length = 0;
+  editingIndex = -1;
+  regPage = 0;
+  setAddBtnLabel();
+  clearExtForm();
+  renderRegistry();
+  toast('Registro vaciado');
+}
+
+$('clearRegBtn')?.addEventListener('click', clearEntireRegistry);
+
 $('regList').addEventListener('click', (e) => {
   const editBtn = e.target.closest('button.ed');
   if (editBtn) {
@@ -1130,11 +1249,16 @@ $('regList').addEventListener('click', (e) => {
   const btn = e.target.closest('button.rm');
   if (!btn) return;
   const idx = Number(btn.dataset.i);
+  const row = registry[idx];
+  if (!row) return;
+  const ok = window.confirm(`¿Quitar Ext. Nº ${row.n} del registro?`);
+  if (!ok) return;
   if (editingIndex === idx) clearExtForm();
   else if (editingIndex > idx) editingIndex -= 1;
   registry.splice(idx, 1);
   registry.forEach((r, i) => { r.orden = i + 1; });
   renderRegistry();
+  toast(`Ext. Nº ${row.n} quitado del registro`);
 });
 
 $('regPrev')?.addEventListener('click', () => {
@@ -1590,6 +1714,7 @@ function applyCatalog(list, version, { quiet = false, skipCustomMerge = false } 
     }
   }
   schedulePersist();
+  syncLocalExtBtns();
 }
 
 async function fetchCloudVersion() {
