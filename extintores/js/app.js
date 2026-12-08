@@ -122,8 +122,12 @@ function askConfirm(opts = {}) {
 function settleConfirm(ok) {
   const resolve = confirmResolver;
   confirmResolver = null;
-  closeModal('confirmModal');
-  if (resolve) resolve(!!ok);
+  const modal = $('confirmModal');
+  if (modal) modal.hidden = true;
+  // Resolver en el siguiente tick para no bloquear el click / UI
+  if (resolve) {
+    setTimeout(() => resolve(!!ok), 0);
+  }
 }
 
 function refreshIcons() {
@@ -1470,6 +1474,14 @@ document.querySelectorAll('[data-close]').forEach((el) => {
   el.addEventListener('click', () => closeModal(el.getAttribute('data-close')));
 });
 
+$('confirmOk')?.addEventListener('click', () => settleConfirm(true));
+$('confirmCancel')?.addEventListener('click', () => settleConfirm(false));
+$('confirmBackdrop')?.addEventListener('click', () => settleConfirm(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('confirmModal') && !$('confirmModal').hidden) settleConfirm(false);
+});
+
 let pdfDocProxy = null;
 let pdfFitW = 360;
 let pdfZoomTimer = null;
@@ -1513,6 +1525,14 @@ function schedulePdfRedraw() {
   }, 120);
 }
 
+function pdfWorkerSrc() {
+  try {
+    return new URL('vendor/pdf.worker.min.js', window.location.href).href;
+  } catch (_) {
+    return './vendor/pdf.worker.min.js';
+  }
+}
+
 async function renderPdfToCanvases(blob, { resetZoom = true } = {}) {
   const stage = $('pdfStage');
   stage.innerHTML = '<p class="pdf-loading">Dibujando PDF…</p>';
@@ -1522,11 +1542,20 @@ async function renderPdfToCanvases(blob, { resetZoom = true } = {}) {
     return;
   }
 
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-    'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  // Worker local (sin CDN) para que funcione offline
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerSrc();
 
   const data = await blob.arrayBuffer();
-  pdfDocProxy = await window.pdfjsLib.getDocument({ data }).promise;
+  let loadingTask;
+  try {
+    loadingTask = window.pdfjsLib.getDocument({ data, useWorkerFetch: false, isEvalSupported: false });
+    pdfDocProxy = await loadingTask.promise;
+  } catch (err) {
+    console.warn('PDF worker falló, reintento sin worker', err);
+    // Fallback 100% offline: sin worker
+    loadingTask = window.pdfjsLib.getDocument({ data, disableWorker: true });
+    pdfDocProxy = await loadingTask.promise;
+  }
   // Ancho casi al 100% del visor (hoja ajustada, sin franjas laterales grandes)
   pdfFitW = Math.max(300, ($('pdfViewport').clientWidth || 360) - 8);
   if (resetZoom) pdfZoom = 1;
@@ -1573,13 +1602,31 @@ let pdfLiveSession = false; // tras el primer PDF, cada cambio regenera
 
 async function regeneratePdfLive({ open = false, notify = false } = {}) {
   if (!registry.length) return null;
-  if (!window.jspdf?.jsPDF) return null;
+  if (!window.jspdf?.jsPDF) {
+    if (open) toast('Librería PDF no cargó. Recarga la app (una vez con internet) e inténtalo.');
+    return null;
+  }
+  if (typeof window.generateInspectionPDF !== 'function') {
+    if (open) toast('Motor PDF no listo. Recarga la app.');
+    return null;
+  }
   const meta = metaInspeccion();
-  if (!meta.responsable || !meta.cargo || !meta.fecha || !meta.hora) return null;
+  if (!meta.responsable || !meta.cargo || !meta.fecha || !meta.hora) {
+    if (open) toast('Completa responsable, cargo, fecha y hora');
+    return null;
+  }
 
+  // Si hay generación en curso: encolar; si el usuario pidió abrir, esperar un poco
   if (livePdfBusy) {
     livePdfQueued = true;
-    return null;
+    if (!open) return null;
+    for (let i = 0; i < 40 && livePdfBusy; i += 1) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (livePdfBusy) {
+      toast('Ya se está generando el PDF…');
+      return null;
+    }
   }
   livePdfBusy = true;
   if (isPdfModalOpen() || open) setPdfLiveStatus('Actualizando…', 'updating');
@@ -1598,7 +1645,7 @@ async function regeneratePdfLive({ open = false, notify = false } = {}) {
       pdfBlobUrl = URL.createObjectURL(result.blob);
       pdfFilename = result.filename;
     }
-    if (notify) await notifyUser('QBerries · PDF listo', 'Registro de inspección generado');
+    if (notify) toast('PDF listo');
     return result;
   } catch (err) {
     console.error(err);
@@ -1630,8 +1677,17 @@ $('pdfZoomOut').addEventListener('click', () => {
   pdfZoom = Math.max(0.5, Math.round((pdfZoom - 0.25) * 100) / 100);
   schedulePdfRedraw();
 });
-$('pdfDownload').addEventListener('click', () => {
+$('pdfDownload').addEventListener('click', async () => {
   if (!pdfBlobUrl) return;
+  const go = await askConfirm({
+    kicker: 'Descargar',
+    title: '¿Descargar el PDF?',
+    message: 'Se guardará el archivo en tu teléfono.',
+    okText: 'Descargar',
+    cancelText: 'Cancelar',
+    icon: '⬇'
+  });
+  if (!go) return;
   const a = document.createElement('a');
   a.href = pdfBlobUrl;
   a.download = pdfFilename;
@@ -1700,7 +1756,7 @@ $('pdfBtn').addEventListener('click', async () => {
   const meta = metaInspeccion();
   if (!meta.responsable || !meta.cargo) return toast('Completa responsable y cargo');
   if (!meta.fecha || !meta.hora) return toast('Completa fecha y hora');
-  if (!window.jspdf?.jsPDF) return toast('Espera un momento e intenta de nuevo');
+  if (!window.jspdf?.jsPDF) return toast('PDF offline no listo. Abre la app una vez online y recarga.');
   const go = await askConfirm({
     kicker: 'PDF',
     title: '¿Generar el PDF?',
@@ -1713,7 +1769,9 @@ $('pdfBtn').addEventListener('click', async () => {
   try {
     $('pdfBtn').disabled = true;
     $('pdfBtn').textContent = 'Generando…';
-    await regeneratePdfLive({ open: true, notify: true });
+    toast('Generando PDF…');
+    const result = await regeneratePdfLive({ open: true, notify: true });
+    if (!result) toast('No se generó el PDF. Revisa fecha/hora y vuelve a intentar.');
   } catch (err) {
     console.error(err);
     toast('No se pudo generar el PDF');
@@ -2050,9 +2108,6 @@ function enterApp({ restoreScroll = false, scrollY = 0 } = {}) {
     window.scrollTo(0, 0);
   }
   refreshIcons();
-  if ('Notification' in window && Notification.permission === 'default') {
-    Notification.requestPermission().catch(() => {});
-  }
   setTimeout(() => splash.classList.add('gone'), 450);
   setFabUpdateUi();
   checkCloudVersion({ silent: true });

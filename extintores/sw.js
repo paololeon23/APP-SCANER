@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qberries-extintores-v56';
+const CACHE_NAME = 'qberries-extintores-v58';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,9 @@ const ASSETS = [
   './js/app.js',
   './js/pdf.js',
   './js/data-extintores.js',
+  './vendor/jspdf.umd.min.js',
+  './vendor/pdf.min.js',
+  './vendor/pdf.worker.min.js',
   './version.json',
   './manifest.webmanifest',
   './assets/logo-qberries.png',
