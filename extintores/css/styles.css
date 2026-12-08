@@ -13,8 +13,13 @@
   --na: #9a8340;
   --shadow: 0 12px 32px rgba(20, 70, 36, 0.10);
   --radius: 20px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --font: "Outfit", system-ui, sans-serif;
+  --safe-l: env(safe-area-inset-left, 0px);
+  --touch: 48px;
+  --font: "Outfit", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -23,6 +28,7 @@ html {
   margin: 0;
   height: 100%;
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   overscroll-behavior: none;
 }
 
@@ -30,19 +36,23 @@ body {
   margin: 0;
   min-height: 100%;
   min-height: 100dvh;
+  min-height: 100svh;
   background:
     radial-gradient(ellipse at top, #f9fcfa 0%, transparent 50%),
     linear-gradient(180deg, #f8faf9 0%, var(--bg) 55%);
   color: var(--ink);
   font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.4;
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: none;
   touch-action: pan-y;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Modo app instalada: sin rebote de navegador */
+/* Modo app instalada (Galaxy / Android Chrome): sensación nativa */
 html.standalone,
 body.standalone {
   overscroll-behavior: none;
@@ -50,9 +60,11 @@ body.standalone {
 }
 body.standalone {
   user-select: none;
+  padding: 0;
 }
 body.standalone input,
-body.standalone textarea {
+body.standalone textarea,
+body.standalone [contenteditable] {
   user-select: text;
 }
 
@@ -71,7 +83,11 @@ img { -webkit-user-drag: none; user-select: none; }
   background: #ffffff;
   color: var(--ink);
   text-align: center;
-  padding: 28px 22px;
+  padding:
+    calc(28px + var(--safe-t))
+    calc(22px + var(--safe-r))
+    calc(28px + var(--safe-b))
+    calc(22px + var(--safe-l));
   transition: opacity .4s ease, visibility .4s;
 }
 .splash.hide {
@@ -247,11 +263,13 @@ img { -webkit-user-drag: none; user-select: none; }
 }
 
 .app {
-  max-width: 430px;
+  width: 100%;
+  max-width: 480px;
   margin: 0 auto;
   min-height: 100%;
   min-height: 100dvh;
-  padding-bottom: calc(88px + var(--safe-b));
+  min-height: 100svh;
+  padding-bottom: calc(96px + var(--safe-b));
   background: transparent;
 }
 .app[hidden] { display: none !important; }
@@ -286,10 +304,16 @@ img { -webkit-user-drag: none; user-select: none; }
   display: flex;
   gap: 12px;
   align-items: center;
-  padding: 14px 16px;
-  background: rgba(255,255,255,.88);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(215, 230, 219, 0.8);
+  padding:
+    calc(12px + var(--safe-t))
+    calc(16px + var(--safe-r))
+    12px
+    calc(16px + var(--safe-l));
+  background: rgba(255,255,255,.94);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border-bottom: 1px solid rgba(215, 230, 219, 0.85);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.8) inset;
 }
 .top-logo { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; box-shadow: 0 6px 16px rgba(31,122,63,.18); }
 .topbar-text { flex: 1; min-width: 0; }
@@ -394,10 +418,14 @@ img { -webkit-user-drag: none; user-select: none; }
   font-weight: 600;
 }
 
-.main { padding: 16px 14px 8px; display: grid; gap: 16px; }
+.main {
+  padding: 16px max(14px, var(--safe-l)) 8px max(14px, var(--safe-r));
+  display: grid;
+  gap: 14px;
+}
 
 .card {
-  background: rgba(255,255,255,0.92);
+  background: rgba(255,255,255,0.96);
   border: 1px solid rgba(215, 230, 219, 0.95);
   border-radius: var(--radius);
   padding: 16px;
@@ -433,10 +461,10 @@ img { -webkit-user-drag: none; user-select: none; }
 }
 .icon-ext-btn {
   flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border: 0;
-  border-radius: 11px;
+  border-radius: 13px;
   color: #fff;
   font-size: 1.15rem;
   font-weight: 700;
@@ -684,15 +712,17 @@ img { -webkit-user-drag: none; user-select: none; }
 input, textarea, select {
   width: 100%;
   border: 1px solid #cfd4dc;
-  border-radius: 10px;
-  padding: 12px 14px;
-  font: 500 0.95rem/1.35 var(--font);
+  border-radius: 12px;
+  padding: 13px 14px;
+  /* 16px evita zoom automático en Samsung/Android al enfocar */
+  font: 500 16px/1.35 var(--font);
   background: #fff;
   color: var(--ink);
   appearance: none;
   -webkit-appearance: none;
   box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.04);
   transition: border-color .15s, box-shadow .15s;
+  min-height: var(--touch);
 }
 input:focus, textarea:focus, select:focus {
   outline: none;
@@ -1052,6 +1082,83 @@ textarea { resize: vertical; min-height: 84px; }
 }
 .modal-x svg { width: 18px; height: 18px; }
 .modal-ok { margin-top: 14px; }
+
+/* Confirmación in-app (sin alert/confirm nativo) */
+.confirm-modal {
+  z-index: 120;
+  place-items: center;
+  padding: 18px max(16px, var(--safe-l)) calc(18px + var(--safe-b)) max(16px, var(--safe-r));
+}
+.confirm-sheet {
+  width: min(100%, 360px);
+  border-radius: 22px;
+  padding: 22px 18px 16px;
+  text-align: center;
+  box-shadow: 0 18px 48px rgba(16, 24, 40, 0.28);
+  animation: confirmPop .22s ease;
+}
+.confirm-icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 10px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 1.45rem;
+  font-weight: 800;
+  background: #eef6f0;
+  color: var(--green);
+}
+.confirm-modal.is-danger .confirm-icon {
+  background: #fdecec;
+  color: var(--red);
+}
+.confirm-modal.is-warn .confirm-icon {
+  background: #fff4e5;
+  color: #c97810;
+}
+.confirm-head {
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.confirm-head .modal-kicker {
+  text-align: center;
+}
+.confirm-msg {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.confirm-actions .btn {
+  margin-top: 0;
+  min-height: 48px;
+  border-radius: 14px;
+}
+.confirm-cancel {
+  background: #f2f4f7;
+  color: var(--ink);
+  border: 1px solid #e4e7ec;
+}
+.confirm-ok {
+  box-shadow: 0 8px 18px rgba(31, 122, 63, 0.25);
+}
+.confirm-modal.is-danger .confirm-ok {
+  background: linear-gradient(135deg, #b42318, #e04b3a);
+  box-shadow: 0 8px 18px rgba(180, 35, 24, 0.28);
+}
+@keyframes confirmPop {
+  from { transform: translateY(12px) scale(0.96); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
 @keyframes sheetUp {
   from { transform: translateY(24px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
@@ -1467,13 +1574,14 @@ textarea { resize: vertical; min-height: 84px; }
   width: 100%;
   border: 0;
   border-radius: 14px;
-  min-height: 50px;
-  font: 700 0.95rem var(--font);
+  min-height: var(--touch);
+  font: 700 1rem var(--font);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  touch-action: manipulation;
 }
 .btn svg { width: 18px; height: 18px; }
 .btn.primary {
@@ -1595,8 +1703,8 @@ textarea { resize: vertical; min-height: 84px; }
 /* —— FAB opciones (actualizar info / nube) —— */
 .fab-wrap {
   position: fixed;
-  right: 16px;
-  bottom: calc(18px + var(--safe-b));
+  right: max(16px, var(--safe-r));
+  bottom: calc(20px + var(--safe-b));
   z-index: 55;
   display: flex;
   flex-direction: column;
@@ -1608,16 +1716,17 @@ textarea { resize: vertical; min-height: 84px; }
 
 .fab-options {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 18px;
   background: linear-gradient(145deg, #1f7a3f, #2ea85a);
   color: #fff;
-  box-shadow: 0 10px 28px rgba(31, 122, 63, 0.35);
+  box-shadow: 0 12px 30px rgba(31, 122, 63, 0.38);
   display: grid;
   place-items: center;
   cursor: pointer;
+  touch-action: manipulation;
 }
 .fab-options[aria-expanded="true"] {
   background: #14301c;
@@ -1688,4 +1797,36 @@ textarea { resize: vertical; min-height: 84px; }
   .chip { padding: 12px 10px; }
   .chip span { font-size: 1.08rem; }
   .chip b { font-size: 0.64rem; }
+}
+
+/* Galaxy A35 / pantallas ~6.4–6.7": app a ancho completo, tipografía cómoda */
+@media (min-width: 360px) and (max-width: 430px) {
+  .app { max-width: 100%; }
+  .topbar h1 { font-size: 1.12rem; }
+  .card { padding: 17px 16px; }
+  .cselect-btn,
+  .picker-trigger { min-height: var(--touch); }
+}
+
+/* Instalada: sin chrome del navegador, bordes seguros One UI */
+html.standalone .splash,
+body.standalone .splash {
+  background: #fff;
+}
+html.standalone .app,
+body.standalone .app {
+  max-width: 100%;
+}
+html.standalone .topbar,
+body.standalone .topbar {
+  background: rgba(255,255,255,.97);
+}
+html.standalone .fab-wrap,
+body.standalone .fab-wrap {
+  bottom: calc(22px + var(--safe-b));
+}
+
+@media (display-mode: standalone) {
+  body { background-color: var(--bg); }
+  .app { max-width: 100%; }
 }

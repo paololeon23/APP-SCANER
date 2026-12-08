@@ -8,10 +8,11 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "fullscreen", "minimal-ui"],
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
-  "background_color": "#f5f7f6",
+  "background_color": "#ffffff",
   "theme_color": "#1f7a3f",
+  "prefer_related_applications": false,
   "categories": ["business", "productivity"],
   "icons": [
     {

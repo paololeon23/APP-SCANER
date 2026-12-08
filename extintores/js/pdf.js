@@ -1,6 +1,6 @@
 'use strict';
 
-const TOTAL_SLOTS = 46;
+const TOTAL_SLOTS = 35;
 
 async function loadImg(path) {
   const url = new URL(path, window.location.href).href;
@@ -79,8 +79,8 @@ function pageLabelText(page, total) {
 }
 
 /**
- * PDF VERTICAL A4 — hoja 1 idéntica (46 filas).
- * Si hay Nº > 46, agrega hojas copia (47–92, …) sin alterar el layout.
+ * PDF VERTICAL A4 — misma plantilla, 35 filas por hoja.
+ * Si hay Nº > 35, agrega hojas copia (36–70, …). El 37 va en hoja 2.
  * Sí=✓ · No=X · N/A=celda roja · Firma vacía
  */
 window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows, anomalias }) {
@@ -165,12 +165,12 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
     for (let i = 0; i < widths.length - 1; i++) {
       x += widths[i];
       doc.setDrawColor(0);
-      doc.setLineWidth(0.12);
+      doc.setLineWidth(0.15);
       doc.line(x, y0, x, y0 + h);
     }
     x = x0;
     widths.forEach((w, i) => {
-      putText(x, y0, w, h, texts[i], optsList[i] || { center: true, size: 3.5 });
+      putText(x, y0, w, h, texts[i], optsList[i] || { center: true, size: 4.2 });
       x += w;
     });
   };
@@ -274,19 +274,19 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
 
     cell(m, y, usable, 2.15, 'DETALLES DE LA INSPECCIÓN', { bold: true, fill: true, center: true, size: 5.2 });
     y += 2.15;
-    // FIRMA más ancha y más alta (arriba); abajo de las 46 ya está bien
+    // FIRMA más ancha y más alta (arriba); con 35 filas hay más aire abajo
     const dW = [usable * 0.26, usable * 0.18, usable * 0.12, usable * 0.12, usable * 0.32];
     rowCells(m, y, 2.05, dW, ['RESPONSABLE DE LA INSPECCIÓN', 'CARGO', 'FECHA', 'HORA', 'FIRMA'],
-      dW.map(() => ({ bold: true, size: 3.2, center: true, fill: true })));
+      dW.map(() => ({ bold: true, size: 3.4, center: true, fill: true })));
     y += 2.05;
     rowCells(m, y, 7.2, dW, [meta.responsable, meta.cargo, meta.fecha, meta.hora, ''],
-      dW.map(() => ({ size: 4.0, center: true })));
+      dW.map(() => ({ size: 4.4, center: true })));
     y += 7.35;
   };
 
   const drawTableHead = () => {
-    const topH = 2.0;
-    const botH = 2.0;
+    const topH = 2.15;
+    const botH = 2.15;
     const h = topH + botH;
     fillRect(m, y, usable, h);
     strokeRect(m, y, usable, h);
@@ -297,23 +297,23 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
       'P. HIDRO', 'VENC.'
     ];
     headers.forEach((lab, i) => {
-      putText(x, y, leftW[i], h, lab, { bold: true, size: 3.3, center: true });
+      putText(x, y, leftW[i], h, lab, { bold: true, size: 3.9, center: true });
       x += leftW[i];
       doc.line(x, y, x, y + h);
     });
 
-    putText(x, y, anomTotal, topH, 'ANOMALÍAS', { bold: true, size: 4.2, center: true });
+    putText(x, y, anomTotal, topH, 'ANOMALÍAS', { bold: true, size: 4.8, center: true });
     doc.line(x, y + topH, x + anomTotal, y + topH);
     for (let i = 1; i <= anomN; i++) {
-      putText(x + (i - 1) * anomW, y + topH, anomW, botH, String(i), { bold: true, size: 3.4, center: true });
+      putText(x + (i - 1) * anomW, y + topH, anomW, botH, String(i), { bold: true, size: 3.9, center: true });
       if (i < anomN) doc.line(x + i * anomW, y + topH, x + i * anomW, y + h);
     }
     x += anomTotal;
     doc.line(x, y, x, y + h);
-    putText(x, y, estadoW, h, 'ESTADO', { bold: true, size: 3.5, center: true });
+    putText(x, y, estadoW, h, 'ESTADO', { bold: true, size: 4.0, center: true });
     x += estadoW;
     doc.line(x, y, x, y + h);
-    putText(x, y, obsW, h, 'OBS.', { bold: true, size: 3.5, center: true });
+    putText(x, y, obsW, h, 'OBS.', { bold: true, size: 4.0, center: true });
     y += h;
   };
 
@@ -322,10 +322,11 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
       row.n, row.codigo, row.area, row.ubicacion, row.tipo,
       row.capacidad, row.prueba, row.vencimiento
     ];
-    // Solo data de las 46 filas (no encabezados): letra un poco más grande
+    // 35 filas → celdas más altas: tipografía más legible
     const leftOpts = leftW.map((_, i) => ({
-      size: i === 2 || i === 3 ? 3.9 : 4.2,
-      center: true
+      size: i === 2 ? 4.3 : (i === 3 ? 4.6 : 5.0),
+      center: true,
+      bold: i === 0
     }));
     const anomOpts = [];
     for (let i = 1; i <= anomN; i++) {
@@ -333,7 +334,7 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
       texts.push(mk);
       if (mk === 'NA') {
         anomOpts.push({
-          size: 3.8,
+          size: 4.4,
           center: true,
           bold: true,
           fill: true,
@@ -341,7 +342,7 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
           color: [255, 255, 255]
         });
       } else {
-        anomOpts.push({ size: 4.6, center: true, bold: true });
+        anomOpts.push({ size: 5.4, center: true, bold: true });
       }
     }
     texts.push(row.estado || '');
@@ -349,8 +350,8 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
     const allOpts = [
       ...leftOpts,
       ...anomOpts,
-      { size: 4.0, center: true, bold: true },
-      { size: 3.7, center: true }
+      { size: 4.6, center: true, bold: true },
+      { size: 4.3, center: true }
     ];
     rowCells(m, y, rowH, colWs, texts, allOpts);
     y += rowH;
@@ -507,8 +508,7 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
       rW.map(() => ({ size: 4.6, center: true })));
   };
 
-  // Hoja 1 = siempre el mismo layout 1–46.
-  // Hojas extra = misma plantilla, solo cambian los Nº (47–92, …).
+  // Hoja 1 = layout 1–35. Hoja 2 = misma plantilla, 36–70 (el 37 va en hoja 2).
   const metaW = 42;
   const metaRowH = 1.85;
   const metaX = m + usable - metaW;
@@ -525,10 +525,9 @@ window.generateInspectionPDF = async function generateInspectionPDF({ meta, rows
 
     const tableTop = y;
     const bottomLimit = pageH - mY - footerH;
-    // Filas bajas y uniformes para que entre el pie completo (igual hoja 1)
-    const rowH = Math.max(2.55, (bottomLimit - tableTop) / TOTAL_SLOTS);
+    // 35 filas: celdas más altas y uniformes (misma plantilla)
     const fitRowH = (bottomLimit - tableTop) / TOTAL_SLOTS;
-    const finalRowH = Math.min(rowH, fitRowH);
+    const finalRowH = Math.max(3.15, fitRowH);
 
     pageRows.forEach((row) => drawDataRow(row, finalRowH));
     drawLegendAndFooter();

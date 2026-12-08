@@ -29,7 +29,7 @@ const MONTH_MAP = {
 
 const $ = (id) => document.getElementById(id);
 let catalog = Array.isArray(window.EXTINTORES) ? window.EXTINTORES.slice() : [];
-let TOTAL = catalog.length || 46;
+let TOTAL = catalog.length || 35;
 let localDataVersion = String(window.EXTINTORES_VERSION || localStorage.getItem('qb_ext_data_version') || '0');
 let cloudDataVersion = null;
 let cloudHasUpdate = false;
@@ -66,28 +66,64 @@ let regPage = 0;
 
 function toast(msg) {
   const el = $('toast');
+  if (!el) return;
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toast._t);
   toast._t = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
-/** Notificación local PWA (Web Notifications + Service Worker). Sin Firebase. */
+/** Feedback ligero in-app (sin Notification / alert nativos). */
 async function notifyUser(title, body) {
-  toast(body);
-  try {
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
-    if (Notification.permission === 'default') {
-      await Notification.requestPermission();
-    }
-    if (Notification.permission !== 'granted') return;
-    const reg = await navigator.serviceWorker.ready;
-    const payload = { type: 'NOTIFY', title, body, icon: './assets/logo-qberries.png' };
-    if (reg.active) reg.active.postMessage(payload);
-    else if (reg.waiting) reg.waiting.postMessage(payload);
-  } catch (err) {
-    console.warn('notifyUser', err);
+  toast(body || title || '');
+}
+
+let confirmResolver = null;
+
+/**
+ * Modal de confirmación. Reemplaza window.confirm / alert.
+ * @returns {Promise<boolean>}
+ */
+function askConfirm(opts = {}) {
+  const {
+    title = '¿Continuar?',
+    message = '',
+    kicker = 'Confirmar',
+    okText = 'Confirmar',
+    cancelText = 'Cancelar',
+    danger = false,
+    warn = false,
+    icon = danger ? '!' : (warn ? '!' : '?')
+  } = opts;
+
+  const modal = $('confirmModal');
+  if (!modal) return Promise.resolve(false);
+
+  if (confirmResolver) {
+    confirmResolver(false);
+    confirmResolver = null;
   }
+
+  if ($('confirmTitle')) $('confirmTitle').textContent = title;
+  if ($('confirmMsg')) $('confirmMsg').textContent = message;
+  if ($('confirmKicker')) $('confirmKicker').textContent = kicker;
+  if ($('confirmOk')) $('confirmOk').textContent = okText;
+  if ($('confirmCancel')) $('confirmCancel').textContent = cancelText;
+  if ($('confirmIcon')) $('confirmIcon').textContent = icon;
+  modal.classList.toggle('is-danger', !!danger);
+  modal.classList.toggle('is-warn', !!warn && !danger);
+  openModal('confirmModal');
+
+  return new Promise((resolve) => {
+    confirmResolver = resolve;
+  });
+}
+
+function settleConfirm(ok) {
+  const resolve = confirmResolver;
+  confirmResolver = null;
+  closeModal('confirmModal');
+  if (resolve) resolve(!!ok);
 }
 
 function refreshIcons() {
@@ -576,13 +612,21 @@ function saveNuevoExtFromModal() {
   schedulePersist();
 }
 
-function deleteSelectedLocalExt() {
+async function deleteSelectedLocalExt() {
   const n = Number($('extSelect')?.value || 0);
   if (!isLocalExtN(n)) {
     toast('Solo se eliminan extintores agregados con +');
     return;
   }
-  const ok = window.confirm(`¿Eliminar Ext. Nº ${n} de este celular?\nTambién se quitará del registro si estaba agregado.`);
+  const ok = await askConfirm({
+    kicker: 'Eliminar',
+    title: `¿Eliminar Ext. Nº ${n}?`,
+    message: 'Se borrará de este celular y también del registro si estaba agregado.',
+    okText: 'Eliminar',
+    cancelText: 'Cancelar',
+    danger: true,
+    icon: '🗑'
+  });
   if (!ok) return;
   removeCustomExt(n);
   for (let i = registry.length - 1; i >= 0; i -= 1) {
@@ -616,9 +660,12 @@ function updateNetBadge() {
 
 function markStandalone() {
   const standalone = window.matchMedia('(display-mode: standalone)').matches
-    || window.navigator.standalone === true;
+    || window.navigator.standalone === true
+    || window.matchMedia('(display-mode: minimal-ui)').matches
+    || document.referrer.includes('android-app://');
   document.documentElement.classList.toggle('standalone', standalone);
   document.body.classList.toggle('standalone', standalone);
+  document.documentElement.classList.toggle('android', /Android/i.test(navigator.userAgent || ''));
 }
 
 function setAddBtnLabel() {
@@ -1129,7 +1176,8 @@ function openModal(id) {
   $(id).hidden = false;
 }
 function closeModal(id) {
-  $(id).hidden = true;
+  const el = $(id);
+  if (el) el.hidden = true;
   if (id === 'nuevoExtModal') {
     editingLocalN = null;
     const nxN = $('nxN');
@@ -1137,6 +1185,11 @@ function closeModal(id) {
       nxN.readOnly = false;
       nxN.classList.remove('is-locked');
     }
+  }
+  if (id === 'confirmModal' && confirmResolver) {
+    const resolve = confirmResolver;
+    confirmResolver = null;
+    resolve(false);
   }
 }
 
@@ -1225,9 +1278,17 @@ $('nxPruebaBtn')?.addEventListener('click', () => openFechaPicker('nxPrueba'));
 $('nxVenceBtn')?.addEventListener('click', () => openFechaPicker('nxVence'));
 
 $('addBtn').addEventListener('click', addCurrent);
-function clearEntireRegistry() {
+async function clearEntireRegistry() {
   if (!registry.length) return;
-  const ok = window.confirm(`¿Vaciar todo el registro (${registry.length} extintor${registry.length === 1 ? '' : 'es'})?`);
+  const ok = await askConfirm({
+    kicker: 'Vaciar registro',
+    title: '¿Vaciar todo el registro?',
+    message: `Se quitarán ${registry.length} extintor${registry.length === 1 ? '' : 'es'} de esta inspección.`,
+    okText: 'Vaciar',
+    cancelText: 'Cancelar',
+    danger: true,
+    icon: '🗑'
+  });
   if (!ok) return;
   registry.length = 0;
   editingIndex = -1;
@@ -1240,7 +1301,7 @@ function clearEntireRegistry() {
 
 $('clearRegBtn')?.addEventListener('click', clearEntireRegistry);
 
-$('regList').addEventListener('click', (e) => {
+$('regList').addEventListener('click', async (e) => {
   const editBtn = e.target.closest('button.ed');
   if (editBtn) {
     loadRegistryRow(Number(editBtn.dataset.i));
@@ -1251,7 +1312,15 @@ $('regList').addEventListener('click', (e) => {
   const idx = Number(btn.dataset.i);
   const row = registry[idx];
   if (!row) return;
-  const ok = window.confirm(`¿Quitar Ext. Nº ${row.n} del registro?`);
+  const ok = await askConfirm({
+    kicker: 'Quitar del registro',
+    title: `¿Quitar Ext. Nº ${row.n}?`,
+    message: 'Solo se elimina de esta inspección. El catálogo no se modifica.',
+    okText: 'Quitar',
+    cancelText: 'Cancelar',
+    danger: true,
+    icon: '🗑'
+  });
   if (!ok) return;
   if (editingIndex === idx) clearExtForm();
   else if (editingIndex > idx) editingIndex -= 1;
@@ -1578,6 +1647,16 @@ $('pdfOpenTab').addEventListener('click', () => {
 
 $('pdfWhatsApp').addEventListener('click', async () => {
   if (!pdfBlobUrl) return toast('Genera el PDF primero');
+  const go = await askConfirm({
+    kicker: 'Enviar',
+    title: '¿Enviar PDF por WhatsApp?',
+    message: 'Se abrirá el compartido del teléfono para enviar el PDF.',
+    okText: 'Enviar',
+    cancelText: 'Cancelar',
+    warn: true,
+    icon: '➤'
+  });
+  if (!go) return;
   try {
     const res = await fetch(pdfBlobUrl);
     const blob = await res.blob();
@@ -1622,6 +1701,15 @@ $('pdfBtn').addEventListener('click', async () => {
   if (!meta.responsable || !meta.cargo) return toast('Completa responsable y cargo');
   if (!meta.fecha || !meta.hora) return toast('Completa fecha y hora');
   if (!window.jspdf?.jsPDF) return toast('Espera un momento e intenta de nuevo');
+  const go = await askConfirm({
+    kicker: 'PDF',
+    title: '¿Generar el PDF?',
+    message: `Se creará el registro con ${registry.length} extintor${registry.length === 1 ? '' : 'es'}.`,
+    okText: 'Generar',
+    cancelText: 'Cancelar',
+    icon: '📄'
+  });
+  if (!go) return;
   try {
     $('pdfBtn').disabled = true;
     $('pdfBtn').textContent = 'Generando…';
