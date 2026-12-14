@@ -17,16 +17,17 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-180.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
   <title>Inspección Extintores | QBerries</title>
   <script src="js/data-extintores.js"></script>
+  <script src="js/formatos-spec.js"></script>
+  <script src="js/formatos-catalog.js"></script>
   <!-- Librerías locales: PDF funciona sin internet -->
   <script defer src="vendor/jspdf.umd.min.js"></script>
   <script defer src="vendor/pdf.min.js"></script>
   <script defer src="js/pdf.js"></script>
+  <script defer src="js/formatos-pdf.js"></script>
+  <script defer src="js/formatos-ui.js"></script>
   <script defer src="js/app.js"></script>
 </head>
 <body>
@@ -37,42 +38,45 @@
   </div>
 
   <div id="splash" class="splash">
-    <div class="splash-orb">
-      <span class="splash-ring" aria-hidden="true"></span>
-      <img src="assets/arandano.png" alt="QBerries" class="splash-img">
+    <div class="splash-hero">
+      <img src="./assets/splash-ssoma.png?v=86" alt="QBerries SSOMA" class="splash-hero-img" width="1080" height="1350" decoding="async" fetchpriority="high">
     </div>
-    <p class="splash-brand">QBerries</p>
-    <p class="splash-sub">Inspección de Extintores · 2026</p>
-    <button type="button" id="startBtn" class="splash-btn">Iniciar inspección</button>
-    <button type="button" id="installBtnSplash" class="splash-btn-install" hidden>Instalar app</button>
-    <p class="splash-install-hint" id="installHint">En Android: menú ⋮ → Instalar app</p>
+    <div class="splash-actions">
+      <p class="splash-lead">Registro de inspecciones SSOMA</p>
+      <p class="splash-lead-sub">Documentación operativa disponible en tu celular, con o sin conexión.</p>
+      <button type="button" id="startBtn" class="splash-btn">Comenzar</button>
+      <p class="splash-tagline">Inspección SSOMA lista en tu celular · offline</p>
+      <button type="button" id="installBtnSplash" class="splash-btn-install" hidden>Instalar app</button>
+      <p class="splash-install-hint" id="installHint">En Android: menú ⋮ → Instalar app</p>
+    </div>
   </div>
 
   <div id="app" class="app" hidden>
     <header class="topbar">
-      <img src="assets/logo-qberries.png" alt="QBerries" class="top-logo">
+      <button type="button" class="nav-burger" id="formatMenuBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="formatDrawer" aria-label="Abrir menú">
+        <span class="nav-burger-lines" aria-hidden="true"><i></i><i></i><i></i></span>
+      </button>
       <div class="topbar-text">
-        <h1>Inspección Extintores</h1>
-        <span>QB-GH-FOR-013 · 2026</span>
+        <h1 id="topbarTitle">Inspección Extintores</h1>
+        <span id="topbarCode">QB-GH-FOR-013 · 2026</span>
       </div>
       <div class="topbar-status">
-        <div class="net-badge" id="netBadge" title="Estado de conexión" aria-label="Estado de conexión">
-          <svg class="net-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.2" fill="currentColor"/></svg>
-          <svg class="net-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l22 22"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.2" fill="currentColor"/></svg>
-        </div>
-        <div class="progress-ring" id="progressRing" aria-label="Avance de inspección">
-          <svg viewBox="0 0 44 44" aria-hidden="true">
-            <circle class="pr-bg" cx="22" cy="22" r="18"></circle>
-            <circle class="pr-fg" id="progressArc" cx="22" cy="22" r="18"></circle>
-          </svg>
-          <div class="progress-num">
-            <b id="progressDone">0</b><small>/<span id="progressTotal">35</span></small>
+        <div class="net-wrap">
+          <div class="net-badge online" id="netBadge" title="En línea" aria-label="En línea">
+            <svg class="net-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.2" fill="currentColor"/></svg>
+            <svg class="net-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l22 22"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.2" fill="currentColor"/></svg>
           </div>
+          <span class="net-label" id="netLabel">ONLINE</span>
         </div>
       </div>
     </header>
 
-    <main class="main">
+    <main class="main" id="extintoresMain">
+      <section class="fmt-apartado" aria-label="Apartado QB-GH-FOR-013">
+        <p class="fmt-apartado-code">QB-GH-FOR-013</p>
+        <h2 class="fmt-apartado-title">Extintores</h2>
+        <p class="fmt-apartado-sub">Llena este apartado · luego Generar PDF</p>
+      </section>
       <section class="card">
         <div class="card-head">
           <div class="card-title">Detalle</div>
@@ -228,26 +232,109 @@
       </section>
     </main>
 
-    <div class="fab-wrap" id="fabWrap">
-      <div class="fab-menu" id="fabMenu" hidden>
-        <button type="button" class="fab-item" id="fabUpdateBtn" data-act="update-info">
-          <span class="fab-item-title">Actualizar información</span>
-          <span class="fab-item-sub" id="fabUpdateSub">Buscar cambios en la nube</span>
-        </button>
-        <button type="button" class="fab-item" id="fabInstallBtn" data-act="install-app">
-          <span class="fab-item-title">Instalar app</span>
-          <span class="fab-item-sub" id="fabInstallSub">Agregar a la pantalla de inicio</span>
-        </button>
-        <p class="fab-status" id="fabStatus">Sin comprobar aún</p>
-      </div>
-      <button class="fab-options" id="fab-options-btn" type="button" data-act="toggle-fab" aria-label="Opciones rápidas" aria-expanded="false" data-fast-tap="1">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg>
-        <span class="fab-dot" id="fabDot" hidden aria-hidden="true"></span>
-      </button>
-    </div>
+    <main class="main formato-main" id="formatoView" hidden></main>
+
   </div>
 
   <div id="toast" class="toast" role="status"></div>
+
+  <div id="formatDrawer" class="nav-drawer" hidden>
+    <div class="nav-drawer-backdrop" id="formatDrawerBackdrop"></div>
+    <aside class="nav-drawer-panel" role="dialog" aria-modal="true" aria-label="Formatos de inspección">
+      <div class="nav-drawer-head">
+        <img src="assets/logo-qberries.png" alt="QBerries" class="nav-drawer-logo" width="56" height="56">
+        <div>
+          <strong>QBerries</strong>
+          <span>Formatos de inspección</span>
+        </div>
+      </div>
+      <div class="nav-drawer-scroll">
+        <p class="nav-section-label">Operación</p>
+        <nav class="nav-drawer-list" id="formatMenuPanel">
+          <button type="button" class="nav-item on" data-code="013" aria-current="page">
+            <span class="nav-item-code">FOR-013</span>
+            <span class="nav-item-name">Extintores</span>
+          </button>
+          <button type="button" class="nav-item" data-code="014">
+            <span class="nav-item-code">FOR-014</span>
+            <span class="nav-item-name">Duchas de emergencia</span>
+          </button>
+          <button type="button" class="nav-item" data-code="015">
+            <span class="nav-item-code">FOR-015</span>
+            <span class="nav-item-name">Lavaojos portátil</span>
+          </button>
+          <button type="button" class="nav-item" data-code="016">
+            <span class="nav-item-code">FOR-016</span>
+            <span class="nav-item-name">Kit antiderrame</span>
+          </button>
+          <button type="button" class="nav-item" data-code="017">
+            <span class="nav-item-code">FOR-017</span>
+            <span class="nav-item-name">Equipos de salvataje</span>
+          </button>
+          <button type="button" class="nav-item" data-code="018">
+            <span class="nav-item-code">FOR-018</span>
+            <span class="nav-item-name">Luces de emergencia</span>
+          </button>
+          <button type="button" class="nav-item" data-code="019">
+            <span class="nav-item-code">FOR-019</span>
+            <span class="nav-item-name">Detección de humo y panel</span>
+          </button>
+        </nav>
+        <p class="nav-section-label">Sistema</p>
+        <button type="button" class="nav-item nav-item-settings" id="openSettingsBtn">
+          <span class="nav-item-code">APP</span>
+          <span class="nav-item-name">Ajustes</span>
+        </button>
+      </div>
+      <div class="nav-drawer-foot">
+        <p>Registro de inspecciones SSOMA · offline en el celular</p>
+        <button type="button" class="nav-close-btn nav-logout-btn" id="formatDrawerClose">Cerrar sesión</button>
+      </div>
+    </aside>
+  </div>
+
+  <div id="settingsScreen" class="settings-screen" hidden>
+    <header class="settings-top">
+      <button type="button" class="settings-back" id="settingsBackBtn" aria-label="Volver">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h2>Ajustes</h2>
+    </header>
+    <div class="settings-body">
+      <p class="settings-label">AJUSTES</p>
+      <div class="settings-list">
+        <button type="button" class="settings-card" id="settingsUpdateBtn">
+          <span class="settings-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
+          </span>
+          <span class="settings-copy">
+            <strong>Actualizar</strong>
+            <small id="settingsUpdateSub">Buscar cambios en la nube</small>
+          </span>
+          <span class="settings-dot" id="settingsUpdateDot" hidden aria-hidden="true"></span>
+        </button>
+        <button type="button" class="settings-card" id="settingsCacheBtn">
+          <span class="settings-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          </span>
+          <span class="settings-copy">
+            <strong>Borrar caché</strong>
+            <small>Limpiar datos temporales de la app</small>
+          </span>
+        </button>
+        <button type="button" class="settings-card" id="settingsInstallBtn">
+          <span class="settings-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>
+          </span>
+          <span class="settings-copy">
+            <strong>Instalar app</strong>
+            <small id="settingsInstallSub">Agregar a la pantalla de inicio</small>
+          </span>
+        </button>
+      </div>
+      <p class="settings-foot" id="settingsStatus">Sin comprobar aún</p>
+    </div>
+  </div>
 
   <div id="confirmModal" class="modal confirm-modal" hidden>
     <div class="modal-backdrop" id="confirmBackdrop"></div>
@@ -386,14 +473,14 @@
   </div>
 
   <div id="pdfModal" class="modal pdf-modal" hidden>
-    <div class="modal-backdrop" data-close="pdfModal"></div>
-    <div class="pdf-sheet" role="dialog" aria-label="Vista previa PDF">
+    <div class="modal-backdrop" id="pdfBackdrop" aria-hidden="true"></div>
+    <div class="pdf-sheet" role="dialog" aria-modal="true" aria-label="Vista previa PDF">
       <div class="modal-head">
         <div class="pdf-head-text">
           <strong>Vista previa PDF</strong>
           <span id="pdfLiveStatus" class="pdf-live-status">En vivo</span>
         </div>
-        <button type="button" class="modal-x" data-close="pdfModal" aria-label="Cerrar">✕</button>
+        <button type="button" class="modal-x" id="pdfCloseBtn" aria-label="Cerrar">✕</button>
       </div>
       <div class="pdf-toolbar">
         <button type="button" id="pdfZoomOut" class="pdf-tool" aria-label="Alejar">−</button>

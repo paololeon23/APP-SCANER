@@ -1,10 +1,14 @@
-const CACHE_NAME = 'qberries-extintores-v58';
+const CACHE_NAME = 'qberries-extintores-v94';
 const ASSETS = [
   './',
   './index.html',
   './css/styles.css',
   './js/app.js',
   './js/pdf.js',
+  './js/formatos-spec.js',
+  './js/formatos-catalog.js',
+  './js/formatos-ui.js',
+  './js/formatos-pdf.js',
   './js/data-extintores.js',
   './vendor/jspdf.umd.min.js',
   './vendor/pdf.min.js',
@@ -12,8 +16,11 @@ const ASSETS = [
   './version.json',
   './manifest.webmanifest',
   './assets/logo-qberries.png',
+  './assets/logo-formato.png',
   './assets/arandano.png',
   './assets/extintor.png',
+  './assets/extintor-formato.png',
+  './assets/splash-ssoma.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-180.png'
@@ -24,6 +31,7 @@ function isNetworkFirst(url) {
     || /\/js\/data-extintores\.js(?:$|\?)/.test(url)
     || /\/js\/app\.js(?:$|\?)/.test(url)
     || /\/js\/pdf\.js(?:$|\?)/.test(url)
+    || /\/js\/formatos-(?:spec|catalog|ui|pdf)\.js(?:$|\?)/.test(url)
     || /\/css\/styles\.css(?:$|\?)/.test(url)
     || /\/index\.html(?:$|\?)/.test(url)
     || /\/manifest\.webmanifest(?:$|\?)/.test(url)
@@ -61,6 +69,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const isAsset = /\.(?:png|jpe?g|webp|gif|svg|ico|woff2?|ttf|css|js|json|webmanifest)(?:$|\?)/i.test(url);
+
   event.respondWith(
     caches.match(event.request).then((cached) =>
       cached ||
@@ -72,7 +82,11 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => {
+          // Nunca servir HTML como imagen/asset (rompe el splash)
+          if (isAsset) return Response.error();
+          return caches.match('./index.html');
+        })
     )
   );
 });

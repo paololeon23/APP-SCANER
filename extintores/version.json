@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.03.2",
-  "updatedAt": "2026-12-03T22:20:00.000Z",
-  "label": "Catálogo de extintores",
+  "version": "2026.12.14.2",
+  "updatedAt": "2026-12-14T22:10:00.000Z",
+  "label": "FOR-019 select + splash nuevo",
   "data": "js/data-extintores.js"
 }

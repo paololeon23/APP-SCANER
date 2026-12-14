@@ -39,6 +39,8 @@ const STORE_KEY = 'qb_ext_inspeccion_v1';
 const CATALOG_STORE_KEY = 'qb_ext_catalog_v1';
 const CUSTOM_STORE_KEY = 'qb_ext_custom_v1';
 const BASE_SLOTS = 46;
+/** Filas por hoja PDF (formato oficial FOR-013 horizontal). */
+const PDF_SLOTS = 20;
 let persistTimer = null;
 let skipDateAlerts = false;
 
@@ -51,9 +53,11 @@ let tempDate = '';
 let tempHour = 8;
 let tempMin = 30;
 let pdfBlobUrl = null;
+let pdfBlob = null;
 let pdfFilename = 'inspeccion-extintores.pdf';
 let pdfZoom = 1;
-let fabOpen = false;
+let pdfKeepOpenUntil = 0;
+let pdfClosingAllowed = true;
 let updateBusy = false;
 let deferredInstallPrompt = null;
 let fechaPickerTarget = 'inspeccion'; // inspeccion | fPrueba | fVence | nxPrueba | nxVence
@@ -72,6 +76,7 @@ function toast(msg) {
   clearTimeout(toast._t);
   toast._t = setTimeout(() => el.classList.remove('show'), 2600);
 }
+window.toast = toast;
 
 /** Feedback ligero in-app (sin Notification / alert nativos). */
 async function notifyUser(title, body) {
@@ -118,13 +123,20 @@ function askConfirm(opts = {}) {
     confirmResolver = resolve;
   });
 }
+window.askConfirm = askConfirm;
 
 function settleConfirm(ok) {
   const resolve = confirmResolver;
   confirmResolver = null;
   const modal = $('confirmModal');
-  if (modal) modal.hidden = true;
-  // Resolver en el siguiente tick para no bloquear el click / UI
+  // Evita “ghost click” en móvil: el toque no debe caer al modal de abajo (PDF)
+  if (modal) {
+    modal.style.pointerEvents = 'none';
+    setTimeout(() => {
+      modal.hidden = true;
+      modal.style.pointerEvents = '';
+    }, 280);
+  }
   if (resolve) {
     setTimeout(() => resolve(!!ok), 0);
   }
@@ -609,8 +621,8 @@ function saveNuevoExtFromModal() {
   renderRegistry();
   toast(wasEdit
     ? `Ext. Nº ${n} actualizado`
-    : (n > BASE_SLOTS
-      ? `Ext. Nº ${n} guardado local · irá en hoja ${Math.ceil(n / BASE_SLOTS)}`
+    : (n > PDF_SLOTS
+      ? `Ext. Nº ${n} guardado local · irá en hoja ${Math.ceil(n / PDF_SLOTS)}`
       : `Ext. Nº ${n} guardado en este celular`));
   syncLocalExtBtns();
   schedulePersist();
@@ -658,6 +670,8 @@ function updateNetBadge() {
   const online = navigator.onLine;
   badge.classList.toggle('offline', !online);
   badge.classList.toggle('online', online);
+  const label = $('netLabel');
+  if (label) label.textContent = online ? 'ONLINE' : 'OFFLINE';
   badge.title = online ? 'En línea' : 'Sin internet · modo offline';
   badge.setAttribute('aria-label', online ? 'En línea' : 'Sin internet');
 }
@@ -743,17 +757,9 @@ function loadRegistryRow(idx) {
 function updateProgress() {
   const done = registry.length;
   const pct = TOTAL ? Math.min(100, (done / TOTAL) * 100) : 0;
-  $('progressDone').textContent = String(done);
-  $('progressTotal').textContent = String(TOTAL);
-  $('regCount').textContent = `${done} / ${TOTAL}`;
-  $('progressCaption').textContent = `${done} de ${TOTAL} extintores inspeccionados`;
-  $('progressBar').style.width = `${pct}%`;
-  const arc = $('progressArc');
-  const r = 18;
-  const c = 2 * Math.PI * r;
-  arc.style.strokeDasharray = String(c);
-  arc.style.strokeDashoffset = String(c - (pct / 100) * c);
-  $('progressRing').classList.toggle('complete', done >= TOTAL && TOTAL > 0);
+  if ($('regCount')) $('regCount').textContent = `${done} / ${TOTAL}`;
+  if ($('progressCaption')) $('progressCaption').textContent = `${done} de ${TOTAL} extintores inspeccionados`;
+  if ($('progressBar')) $('progressBar').style.width = `${pct}%`;
 }
 
 function selectExt(n) {
@@ -1180,6 +1186,10 @@ function openModal(id) {
   $(id).hidden = false;
 }
 function closeModal(id) {
+  if (id === 'pdfModal' && (!pdfClosingAllowed || Date.now() < pdfKeepOpenUntil)) {
+    ensurePdfModalOpen();
+    return;
+  }
   const el = $(id);
   if (el) el.hidden = true;
   if (id === 'nuevoExtModal') {
@@ -1211,13 +1221,28 @@ function enforceMobileOnly() {
   const gate = $('desktopGate');
   const splash = $('splash');
   const app = $('app');
+  const inApp = Boolean(app && !app.hidden) ||
+    splash?.classList.contains('hide') ||
+    splash?.classList.contains('gone') ||
+    isPdfModalOpen();
   if (wide) {
-    gate.hidden = false;
-    splash.hidden = true;
-    app.hidden = true;
+    // En escritorio: aviso, pero no tumbar la app si hay PDF abierto
+    if (gate) gate.hidden = false;
+    if (isPdfModalOpen()) return;
+    if (splash) splash.hidden = true;
+    if (app) app.hidden = true;
   } else {
-    gate.hidden = true;
-    if (!splash.classList.contains('gone') && !splash.classList.contains('hide')) {
+    if (gate) gate.hidden = true;
+    if (inApp) {
+      // Ya dentro de la app: splash nunca debe tapar
+      if (splash) {
+        splash.classList.add('hide', 'gone');
+        splash.hidden = true;
+      }
+      if (app) app.hidden = false;
+      return;
+    }
+    if (splash && !splash.classList.contains('gone') && !splash.classList.contains('hide')) {
       splash.hidden = false;
     }
   }
@@ -1480,6 +1505,160 @@ $('confirmBackdrop')?.addEventListener('click', () => settleConfirm(false));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if ($('confirmModal') && !$('confirmModal').hidden) settleConfirm(false);
+  closeFormatMenu();
+});
+
+/** Menú lateral de formatos QB-GH-FOR (hamburguesa). */
+const FORMATOS = {
+  '013': { code: 'QB-GH-FOR-013', title: 'Inspección Extintores', ready: true },
+  '014': { code: 'QB-GH-FOR-014', title: 'Duchas de emergencia', ready: true },
+  '015': { code: 'QB-GH-FOR-015', title: 'Lavaojos portátil de emergencia', ready: true },
+  '016': { code: 'QB-GH-FOR-016', title: 'Kit antiderrame', ready: true },
+  '017': { code: 'QB-GH-FOR-017', title: 'Equipos de salvataje', ready: true },
+  '018': { code: 'QB-GH-FOR-018', title: 'Luces de emergencia', ready: true },
+  '019': { code: 'QB-GH-FOR-019', title: 'Detección de humo y panel de control', ready: true }
+};
+
+function closeFormatMenu() {
+  const drawer = $('formatDrawer');
+  const btn = $('formatMenuBtn');
+  if (drawer) drawer.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('drawer-open');
+}
+
+function openFormatMenu() {
+  const drawer = $('formatDrawer');
+  const btn = $('formatMenuBtn');
+  if (!drawer) return;
+  drawer.hidden = false;
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+  document.body.classList.add('drawer-open');
+}
+
+function toggleFormatMenu() {
+  const drawer = $('formatDrawer');
+  if (!drawer) return;
+  if (drawer.hidden) openFormatMenu();
+  else closeFormatMenu();
+}
+
+function openSettingsScreen() {
+  const screen = $('settingsScreen');
+  if (!screen) return;
+  closeFormatMenu();
+  screen.hidden = false;
+  document.body.classList.add('settings-open');
+  setSettingsUpdateUi();
+  refreshInstallUi();
+  checkCloudVersion({ silent: true });
+}
+
+function closeSettingsScreen() {
+  const screen = $('settingsScreen');
+  if (screen) screen.hidden = true;
+  document.body.classList.remove('settings-open');
+}
+
+async function selectFormato(code) {
+  const fmt = FORMATOS[code];
+  if (!fmt) return;
+  closeFormatMenu();
+  if (!fmt.ready) {
+    await askConfirm({
+      kicker: fmt.code,
+      title: fmt.title,
+      message: 'Este formato aún no está disponible en la app.',
+      okText: 'Entendido',
+      cancelText: 'Cerrar',
+      warn: true,
+      icon: '!'
+    });
+    return;
+  }
+  if (code === '013') {
+    if (window.FormatosUI?.showExtintores) window.FormatosUI.showExtintores();
+    else {
+      const ext = $('extintoresMain');
+      const fmt = $('formatoView');
+      if (ext) ext.hidden = false;
+      if (fmt) fmt.hidden = true;
+    }
+    toast(`${fmt.code} · Extintores`);
+    return;
+  }
+  if (!window.FormatosUI || typeof window.FormatosUI.show !== 'function') {
+    console.error('FormatosUI no cargó');
+    toast('Error: no cargó el módulo de formatos. Borra caché en Ajustes.');
+    return;
+  }
+  if (window.FormatosUI.show(code)) {
+    toast(`Apartado ${fmt.code}`);
+    return;
+  }
+  toast('No se pudo abrir el apartado');
+}
+
+/** Abre el visor PDF (también usado por FOR-014…019). */
+window.openGeneratedPdf = async function openGeneratedPdf(result) {
+  if (!result?.blob) return;
+  lockPdfModal(5000);
+  await openPdfPreview(result.blob, result.filename || 'formato.pdf', {
+    resetScroll: true,
+    resetZoom: true
+  });
+  ensurePdfModalOpen();
+  toast('PDF listo');
+};
+
+$('formatMenuBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleFormatMenu();
+});
+$('formatDrawerBackdrop')?.addEventListener('click', closeFormatMenu);
+$('formatDrawerClose')?.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const ok = await askConfirm({
+    kicker: 'Sesión',
+    title: '¿Cerrar sesión?',
+    message: 'Volverás a la pantalla de inicio.\nTu registro e información se conservan en este celular.',
+    okText: 'Cerrar sesión',
+    cancelText: 'Cancelar',
+    warn: true,
+    icon: '!'
+  });
+  if (!ok) return;
+  closeFormatMenu();
+  closeSettingsScreen();
+  const splash = $('splash');
+  const app = $('app');
+  if (app) app.hidden = true;
+  if (splash) {
+    splash.hidden = false;
+    splash.classList.remove('hide', 'gone');
+  }
+  window.scrollTo(0, 0);
+  persistState();
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const data = JSON.parse(raw);
+      data.enteredApp = false;
+      localStorage.setItem(STORE_KEY, JSON.stringify(data));
+    }
+  } catch (_) { /* */ }
+  toast('Sesión cerrada');
+});
+$('openSettingsBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openSettingsScreen();
+});
+$('settingsBackBtn')?.addEventListener('click', closeSettingsScreen);
+$('formatMenuPanel')?.addEventListener('click', (e) => {
+  const opt = e.target.closest('.nav-item[data-code]');
+  if (!opt) return;
+  e.stopPropagation();
+  selectFormato(opt.getAttribute('data-code'));
 });
 
 let pdfDocProxy = null;
@@ -1575,24 +1754,163 @@ function isPdfModalOpen() {
   return Boolean(modal && !modal.hidden);
 }
 
+function setPdfBlob(blob, filename) {
+  if (pdfBlobUrl) {
+    try { URL.revokeObjectURL(pdfBlobUrl); } catch (_) { /* */ }
+  }
+  pdfBlob = blob || null;
+  pdfBlobUrl = blob ? URL.createObjectURL(blob) : null;
+  pdfFilename = filename || 'formato.pdf';
+}
+
+function ensurePdfModalOpen() {
+  const modal = $('pdfModal');
+  if (!modal) return;
+  modal.hidden = false;
+}
+window.ensurePdfModalOpen = ensurePdfModalOpen;
+
+function lockPdfModal(ms = 2500) {
+  pdfClosingAllowed = false;
+  pdfKeepOpenUntil = Date.now() + ms;
+  ensurePdfModalOpen();
+  setTimeout(() => {
+    if (Date.now() >= pdfKeepOpenUntil) pdfClosingAllowed = true;
+  }, ms + 50);
+  // Reabrir si algo lo ocultó (navegación blob / descarga Android)
+  setTimeout(ensurePdfModalOpen, 120);
+  setTimeout(ensurePdfModalOpen, 400);
+  setTimeout(ensurePdfModalOpen, 900);
+}
+window.lockPdfModal = lockPdfModal;
+
+async function getCurrentPdfBlob() {
+  if (pdfBlob) return pdfBlob;
+  if (!pdfBlobUrl) return null;
+  try {
+    return await (await fetch(pdfBlobUrl)).blob();
+  } catch (err) {
+    console.warn(err);
+    return null;
+  }
+}
+
+/** Solo descarga el archivo (no abre compartir / WhatsApp). */
+async function downloadCurrentPdf() {
+  if (!pdfBlob && !pdfBlobUrl) {
+    toast('No hay PDF para descargar');
+    return false;
+  }
+
+  lockPdfModal(4000);
+
+  const blob = await getCurrentPdfBlob();
+  if (!blob) {
+    toast('No hay PDF para descargar');
+    ensurePdfModalOpen();
+    return false;
+  }
+
+  const name = pdfFilename || 'formato.pdf';
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => {
+      try { URL.revokeObjectURL(url); } catch (_) { /* */ }
+    }, 8000);
+    toast('PDF descargado');
+  } catch (err) {
+    console.error(err);
+    toast('No se pudo descargar');
+    ensurePdfModalOpen();
+    return false;
+  }
+
+  ensurePdfModalOpen();
+  return true;
+}
+
+/** Enviar PDF por WhatsApp (compartir archivo). */
+async function sharePdfWhatsApp() {
+  if (!pdfBlob && !pdfBlobUrl) {
+    toast('Genera el PDF primero');
+    return false;
+  }
+
+  lockPdfModal(5000);
+
+  const blob = await getCurrentPdfBlob();
+  if (!blob) {
+    toast('No hay PDF para enviar');
+    ensurePdfModalOpen();
+    return false;
+  }
+
+  const name = pdfFilename || 'inspeccion.pdf';
+  const file = new File([blob], name, { type: 'application/pdf' });
+  const text = 'Registro de inspección SSOMA QBerries';
+
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: name, text });
+      toast('Elige WhatsApp para enviar el PDF');
+      ensurePdfModalOpen();
+      return true;
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      ensurePdfModalOpen();
+      return false;
+    }
+    console.warn(err);
+  }
+
+  // Fallback: descarga + abre WhatsApp
+  await downloadCurrentPdf();
+  try {
+    window.open(
+      'https://wa.me/?text=' + encodeURIComponent(text + ' (adjunta el PDF descargado)'),
+      '_blank',
+      'noopener'
+    );
+  } catch (_) { /* */ }
+  toast('PDF descargado · ábrelo y envíalo por WhatsApp');
+  ensurePdfModalOpen();
+  return true;
+}
+
 async function openPdfPreview(blob, filename, { resetScroll = true, resetZoom = true } = {}) {
-  if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
-  pdfBlobUrl = URL.createObjectURL(blob);
-  pdfFilename = filename;
+  setPdfBlob(blob, filename);
   const wasOpen = isPdfModalOpen();
+  // Bloquear cierre automático al abrir (ghost click / SW reload / resize)
+  lockPdfModal(3500);
   openModal('pdfModal');
+  ensurePdfModalOpen();
   if (resetScroll || !wasOpen) {
-    $('pdfViewport').scrollTop = 0;
-    $('pdfViewport').scrollLeft = 0;
+    const vp = $('pdfViewport');
+    if (vp) {
+      vp.scrollTop = 0;
+      vp.scrollLeft = 0;
+    }
   }
   try {
     await renderPdfToCanvases(blob, { resetZoom: resetZoom || !wasOpen });
-    setPdfLiveStatus('En vivo', 'ok');
+    setPdfLiveStatus('Listo', 'ok');
   } catch (err) {
     console.error(err);
-    $('pdfStage').innerHTML = '<p class="pdf-loading">Error al dibujar. Usa Descargar u Abrir.</p>';
+    const stage = $('pdfStage');
+    if (stage) stage.innerHTML = '<p class="pdf-loading">Error al dibujar. Usa Descargar u Abrir.</p>';
     setPdfLiveStatus('Error', '');
   }
+  ensurePdfModalOpen();
+  lockPdfModal(2000);
 }
 
 let livePdfTimer = null;
@@ -1641,9 +1959,7 @@ async function regeneratePdfLive({ open = false, notify = false } = {}) {
         resetZoom: open && !modalOpen
       });
     } else {
-      if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
-      pdfBlobUrl = URL.createObjectURL(result.blob);
-      pdfFilename = result.filename;
+      setPdfBlob(result.blob, result.filename);
     }
     if (notify) toast('PDF listo');
     return result;
@@ -1669,108 +1985,92 @@ function scheduleLivePdfRefresh() {
   }, 320);
 }
 
-$('pdfZoomIn').addEventListener('click', () => {
+$('pdfZoomIn')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
   pdfZoom = Math.min(5, Math.round((pdfZoom + 0.25) * 100) / 100);
   schedulePdfRedraw();
 });
-$('pdfZoomOut').addEventListener('click', () => {
+$('pdfZoomOut')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
   pdfZoom = Math.max(0.5, Math.round((pdfZoom - 0.25) * 100) / 100);
   schedulePdfRedraw();
 });
-$('pdfDownload').addEventListener('click', async () => {
-  if (!pdfBlobUrl) return;
-  const go = await askConfirm({
-    kicker: 'Descargar',
-    title: '¿Descargar el PDF?',
-    message: 'Se guardará el archivo en tu teléfono.',
-    okText: 'Descargar',
-    cancelText: 'Cancelar',
-    icon: '⬇'
-  });
-  if (!go) return;
-  const a = document.createElement('a');
-  a.href = pdfBlobUrl;
-  a.download = pdfFilename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  toast('PDF descargado');
-});
-$('pdfOpenTab').addEventListener('click', () => {
-  if (!pdfBlobUrl) return;
-  window.open(pdfBlobUrl, '_blank');
-});
 
-$('pdfWhatsApp').addEventListener('click', async () => {
-  if (!pdfBlobUrl) return toast('Genera el PDF primero');
-  const go = await askConfirm({
-    kicker: 'Enviar',
-    title: '¿Enviar PDF por WhatsApp?',
-    message: 'Se abrirá el compartido del teléfono para enviar el PDF.',
-    okText: 'Enviar',
-    cancelText: 'Cancelar',
-    warn: true,
-    icon: '➤'
-  });
-  if (!go) return;
-  try {
-    const res = await fetch(pdfBlobUrl);
-    const blob = await res.blob();
-    const file = new File([blob], pdfFilename || 'inspeccion-extintores.pdf', { type: 'application/pdf' });
-    const shareData = {
-      files: [file],
-      title: 'Inspección de Extintores QBerries',
-      text: 'Registro de inspección de extintores QB-GH-FOR-013'
-    };
-    if (navigator.canShare && navigator.canShare(shareData)) {
-      await navigator.share(shareData);
-      toast('Listo para WhatsApp');
-      return;
-    }
-    if (navigator.share) {
-      await navigator.share({
-        title: shareData.title,
-        text: shareData.text
-      });
-      toast('Comparte el PDF descargado en WhatsApp');
-      return;
-    }
-    // Fallback: descarga + abre WhatsApp
-    const a = document.createElement('a');
-    a.href = pdfBlobUrl;
-    a.download = pdfFilename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.open('https://wa.me/?text=' + encodeURIComponent('Registro de inspección de extintores QBerries (PDF adjunto)'), '_blank');
-    toast('PDF descargado · ábrelo en WhatsApp');
-  } catch (err) {
-    if (err && err.name === 'AbortError') return;
-    console.error(err);
-    toast('No se pudo compartir');
+function closePdfModal() {
+  if (!pdfClosingAllowed || Date.now() < pdfKeepOpenUntil) {
+    ensurePdfModalOpen();
+    return;
   }
+  closeModal('pdfModal');
+}
+
+$('pdfCloseBtn')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  pdfClosingAllowed = true;
+  pdfKeepOpenUntil = 0;
+  closePdfModal();
+});
+// El fondo NUNCA cierra el PDF
+$('pdfBackdrop')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+});
+$('pdfModal')?.addEventListener('click', (e) => {
+  // No cerrar por clics dentro del modal
+  e.stopPropagation();
 });
 
-$('pdfBtn').addEventListener('click', async () => {
+$('pdfDownload')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  downloadCurrentPdf().catch((err) => {
+    console.error(err);
+    ensurePdfModalOpen();
+    toast('No se pudo descargar');
+  });
+});
+$('pdfOpenTab')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (!pdfBlobUrl) return toast('No hay PDF');
+  lockPdfModal(1500);
+  window.open(pdfBlobUrl, '_blank', 'noopener');
+  ensurePdfModalOpen();
+});
+
+$('pdfWhatsApp')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  sharePdfWhatsApp().catch((err) => {
+    if (err && err.name === 'AbortError') {
+      ensurePdfModalOpen();
+      return;
+    }
+    console.error(err);
+    ensurePdfModalOpen();
+    toast('No se pudo enviar por WhatsApp');
+  });
+});
+
+$('pdfBtn').addEventListener('click', async (e) => {
+  e.preventDefault();
+  e.stopPropagation();
   if (!registry.length) return toast('Agrega al menos un extintor');
   const meta = metaInspeccion();
   if (!meta.responsable || !meta.cargo) return toast('Completa responsable y cargo');
   if (!meta.fecha || !meta.hora) return toast('Completa fecha y hora');
   if (!window.jspdf?.jsPDF) return toast('PDF offline no listo. Abre la app una vez online y recarga.');
-  const go = await askConfirm({
-    kicker: 'PDF',
-    title: '¿Generar el PDF?',
-    message: `Se creará el registro con ${registry.length} extintor${registry.length === 1 ? '' : 'es'}.`,
-    okText: 'Generar',
-    cancelText: 'Cancelar',
-    icon: '📄'
-  });
-  if (!go) return;
+  // Sin confirm: evita ghost-click que cerraba el modal al generar
   try {
     $('pdfBtn').disabled = true;
     $('pdfBtn').textContent = 'Generando…';
     toast('Generando PDF…');
+    lockPdfModal(5000);
     const result = await regeneratePdfLive({ open: true, notify: true });
+    ensurePdfModalOpen();
     if (!result) toast('No se generó el PDF. Revisa fecha/hora y vuelve a intentar.');
   } catch (err) {
     console.error(err);
@@ -1778,20 +2078,22 @@ $('pdfBtn').addEventListener('click', async () => {
   } finally {
     $('pdfBtn').disabled = registry.length === 0;
     $('pdfBtn').textContent = 'Generar PDF';
+    ensurePdfModalOpen();
   }
 });
 
-function setFabStatus(text) {
-  const el = $('fabStatus');
+function setSettingsStatus(text) {
+  const el = $('settingsStatus');
   if (el) el.textContent = text;
 }
 
-function setFabUpdateUi() {
-  const btn = $('fabUpdateBtn');
-  const sub = $('fabUpdateSub');
-  const dot = $('fabDot');
-  if (!btn || !sub || !dot) return;
+function setSettingsUpdateUi() {
+  const btn = $('settingsUpdateBtn');
+  const sub = $('settingsUpdateSub');
+  const dot = $('settingsUpdateDot');
+  if (!btn || !sub) return;
   btn.classList.toggle('has-update', cloudHasUpdate);
+  btn.classList.toggle('is-busy', updateBusy);
   if (updateBusy) {
     sub.textContent = 'Comprobando / actualizando…';
   } else if (cloudHasUpdate) {
@@ -1801,24 +2103,7 @@ function setFabUpdateUi() {
   } else {
     sub.textContent = 'Buscar cambios en la nube';
   }
-  dot.hidden = !cloudHasUpdate;
-}
-
-function closeFab() {
-  fabOpen = false;
-  const menu = $('fabMenu');
-  const btn = $('fab-options-btn');
-  if (menu) menu.hidden = true;
-  if (btn) btn.setAttribute('aria-expanded', 'false');
-}
-
-function toggleFab() {
-  fabOpen = !fabOpen;
-  const menu = $('fabMenu');
-  const btn = $('fab-options-btn');
-  if (menu) menu.hidden = !fabOpen;
-  if (btn) btn.setAttribute('aria-expanded', String(fabOpen));
-  if (fabOpen) checkCloudVersion({ silent: true });
+  if (dot) dot.hidden = !cloudHasUpdate;
 }
 
 function applyCatalog(list, version, { quiet = false, skipCustomMerge = false } = {}) {
@@ -1896,22 +2181,22 @@ function parseCatalogScript(text) {
 
 async function checkCloudVersion({ silent = false } = {}) {
   try {
-    if (!silent) setFabStatus('Revisando nube…');
+    if (!silent) setSettingsStatus('Revisando nube…');
     const remote = await fetchCloudVersion();
     cloudDataVersion = remote.version || null;
     cloudHasUpdate = Boolean(cloudDataVersion && cloudDataVersion !== localDataVersion);
-    setFabUpdateUi();
+    setSettingsUpdateUi();
     if (cloudHasUpdate) {
-      setFabStatus(`Actualización disponible · ${remote.updatedAt ? new Date(remote.updatedAt).toLocaleString('es-PE') : remote.version}`);
+      setSettingsStatus(`Actualización disponible · ${remote.updatedAt ? new Date(remote.updatedAt).toLocaleString('es-PE') : remote.version}`);
       if (!silent) toast('Hay información nueva en la nube');
     } else {
-      setFabStatus(`Sin cambios · v${localDataVersion}`);
+      setSettingsStatus(`Sin cambios · v${localDataVersion}`);
       if (!silent) toast('Todo al día');
     }
     return cloudHasUpdate;
   } catch (err) {
     console.warn('checkCloudVersion', err);
-    setFabStatus('Sin conexión o nube no disponible');
+    setSettingsStatus('Sin conexión o nube no disponible');
     if (!silent) toast('No se pudo revisar la nube');
     return false;
   }
@@ -1934,14 +2219,14 @@ async function updateFromCloud() {
   if (updateBusy) return;
   if (!navigator.onLine) {
     toast('Sin internet · no se puede actualizar');
-    setFabStatus('Sin conexión');
+    setSettingsStatus('Sin conexión');
     return;
   }
   updateBusy = true;
-  const btn = $('fabUpdateBtn');
+  const btn = $('settingsUpdateBtn');
   if (btn) btn.classList.add('is-busy');
-  setFabUpdateUi();
-  setFabStatus('Descargando de la nube…');
+  setSettingsUpdateUi();
+  setSettingsStatus('Descargando de la nube…');
   try {
     const beforeFp = catalogFingerprint(catalog);
     const beforeVer = localDataVersion;
@@ -1975,8 +2260,8 @@ async function updateFromCloud() {
     const afterFp = catalogFingerprint(catalog);
     const changed = afterFp !== beforeFp || nextVersion !== beforeVer;
 
-    setFabUpdateUi();
-    setFabStatus(changed
+    setSettingsUpdateUi();
+    setSettingsStatus(changed
       ? `Actualizado · v${localDataVersion} · ${catalog.length} ext.`
       : `Sincronizado · v${localDataVersion} · ${catalog.length} ext.`);
     toast(changed
@@ -1987,15 +2272,50 @@ async function updateFromCloud() {
     }
     persistState();
     scheduleLivePdfRefresh();
-    closeFab();
   } catch (err) {
     console.error(err);
-    setFabStatus('Error al actualizar. Revisa tu conexión.');
+    setSettingsStatus('Error al actualizar. Revisa tu conexión.');
     toast('No se pudo actualizar la información');
   } finally {
     updateBusy = false;
     if (btn) btn.classList.remove('is-busy');
-    setFabUpdateUi();
+    setSettingsUpdateUi();
+  }
+}
+
+async function clearAppCache() {
+  const ok = await askConfirm({
+    kicker: 'Ajustes',
+    title: '¿Borrar caché?',
+    message: 'Se limpia la caché de la app y se recarga.\nTu registro e información local se mantienen.',
+    okText: 'Borrar',
+    cancelText: 'Cancelar',
+    warn: true,
+    icon: '!'
+  });
+  if (!ok) return;
+
+  setSettingsStatus('Borrando caché…');
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+    }
+    setSettingsStatus('Caché borrada · recargando…');
+    toast('Caché borrada');
+    setTimeout(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.set('nocache', String(Date.now()));
+      window.location.replace(url.toString());
+    }, 350);
+  } catch (err) {
+    console.error(err);
+    setSettingsStatus('No se pudo borrar la caché');
+    toast('Error al borrar caché');
   }
 }
 
@@ -2007,27 +2327,27 @@ function isStandaloneApp() {
 
 function refreshInstallUi() {
   const splashBtn = $('installBtnSplash');
-  const fabBtn = $('fabInstallBtn');
-  const fabSub = $('fabInstallSub');
+  const settingsBtn = $('settingsInstallBtn');
+  const settingsSub = $('settingsInstallSub');
   const hint = $('installHint');
   const installed = isStandaloneApp();
 
   if (installed) {
     if (splashBtn) splashBtn.hidden = true;
-    if (fabBtn) fabBtn.hidden = true;
+    if (settingsBtn) settingsBtn.hidden = true;
     if (hint) hint.textContent = 'App instalada en este dispositivo';
     return;
   }
 
   if (deferredInstallPrompt) {
     if (splashBtn) splashBtn.hidden = false;
-    if (fabBtn) fabBtn.hidden = false;
-    if (fabSub) fabSub.textContent = 'Toca para instalar en Android';
+    if (settingsBtn) settingsBtn.hidden = false;
+    if (settingsSub) settingsSub.textContent = 'Toca para instalar en Android';
     if (hint) hint.textContent = 'Listo para instalar como app';
   } else {
     if (splashBtn) splashBtn.hidden = true;
-    if (fabBtn) fabBtn.hidden = false;
-    if (fabSub) fabSub.textContent = 'Chrome → menú ⋮ → Instalar app';
+    if (settingsBtn) settingsBtn.hidden = false;
+    if (settingsSub) settingsSub.textContent = 'Chrome → menú ⋮ → Instalar app';
     if (hint) hint.textContent = 'En Android (Chrome): menú ⋮ → Instalar app';
   }
 }
@@ -2035,7 +2355,6 @@ function refreshInstallUi() {
 async function promptInstallApp() {
   if (isStandaloneApp()) {
     toast('Ya está instalada como app');
-    closeFab();
     return;
   }
   if (deferredInstallPrompt) {
@@ -2054,11 +2373,9 @@ async function promptInstallApp() {
       console.warn(err);
       toast('No se pudo abrir el instalador');
     }
-    closeFab();
     return;
   }
   toast('Usa Chrome → menú ⋮ → Instalar app');
-  closeFab();
 }
 
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -2072,44 +2389,42 @@ window.addEventListener('appinstalled', () => {
   toast('App instalada correctamente');
 });
 
-$('fab-options-btn')?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  toggleFab();
-});
-$('fabUpdateBtn')?.addEventListener('click', (e) => {
+$('settingsUpdateBtn')?.addEventListener('click', (e) => {
   e.stopPropagation();
   updateFromCloud();
 });
-$('fabInstallBtn')?.addEventListener('click', (e) => {
+$('settingsCacheBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  clearAppCache();
+});
+$('settingsInstallBtn')?.addEventListener('click', (e) => {
   e.stopPropagation();
   promptInstallApp();
 });
 $('installBtnSplash')?.addEventListener('click', () => {
   promptInstallApp();
 });
-document.addEventListener('click', (e) => {
-  if (!fabOpen) return;
-  if (e.target.closest('#fabWrap')) return;
-  closeFab();
-});
 
 function enterApp({ restoreScroll = false, scrollY = 0 } = {}) {
   const splash = $('splash');
-  if (!splash || splash.classList.contains('hide')) {
-    if ($('app')) $('app').hidden = false;
-    persistState();
-    return;
+  const app = $('app');
+  if (app) app.hidden = false;
+  if (splash) {
+    splash.classList.add('hide');
+    splash.hidden = true;
+    // Ocultar de inmediato + gone (evita que el splash se vea encima del formulario)
+    setTimeout(() => {
+      splash.classList.add('gone');
+      splash.hidden = true;
+    }, 420);
   }
-  splash.classList.add('hide');
-  $('app').hidden = false;
   if (restoreScroll) {
     requestAnimationFrame(() => window.scrollTo(0, Number(scrollY) || 0));
   } else {
     window.scrollTo(0, 0);
   }
   refreshIcons();
-  setTimeout(() => splash.classList.add('gone'), 450);
-  setFabUpdateUi();
+  setSettingsUpdateUi();
   checkCloudVersion({ silent: true });
   persistState();
 }
@@ -2174,18 +2489,26 @@ enforceMobileOnly();
 window.addEventListener('resize', enforceMobileOnly);
 window.matchMedia('(display-mode: standalone)').addEventListener?.('change', markStandalone);
 refreshIcons();
-setFabUpdateUi();
+setSettingsUpdateUi();
 refreshInstallUi();
 persistState();
 
 function setupServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   let refreshing = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
+  const safeReload = () => {
     if (refreshing) return;
+    // No recargar si el PDF está abierto (cerraba el modal al generar)
+    if (isPdfModalOpen()) {
+      setTimeout(safeReload, 2000);
+      return;
+    }
     refreshing = true;
     persistState();
     location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    safeReload();
   });
   navigator.serviceWorker.register('./sw.js')
     .then((reg) => {

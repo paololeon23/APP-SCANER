@@ -1,0 +1,434 @@
+================================================================================
+QB-GH-FOR-013_REGISTRO_DE_INSPECCION_DE_EXTINTORES.pdf pages=2
+--- page 1 size=841.9x595.3 ---
+FORMATO
+Código: QB-GH-FOR-013
+Versión: 01
+REGISTRO DE INSPECCIÓN DE EXTINTORES
+Fecha de Revisión: 12/05/2026
+Fecha de Aprobación: 12/05/2026
+Página: 01 de 01
+DATOS DEL EMPLEADOR
+RAZÓN SOCIAL O DENOMINACIÓN SOCIAL
+RUC
+DOMICILIO (Dirección, distrito, departamento, provincia)
+ACTIVIDAD ECONÓMICA
+Nº TRABAJADORES EN EL CENTRO LABORAL
+QBERRIES S.A.C. 
+20610879943
+JR. BOLIVAR NRO. 634 LA LIBERTAD - TRUJILLO - TRUJILLO
+DETALLES DE LA INSPECCIÓN
+RESPONSABLE DE LA INSPECCIÓN
+CARGO
+FECHA
+HORA 
+FIRMA
+CÓDIGO
+ÁREA
+UBICACIÓN
+TIPO
+CAPACIDAD
+ANOMALÍAS
+ESTADO (*)
+OBSERVACIONES
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+ANOMALÍAS
+1
+Mal ubicado
+7
+13
+Tobera, piton o pistola: Dañada / Ausente
+2
+Acceso obstruido
+8
+Colgador: Ausente / inadecuado
+14
+Abrazadera o sujetador de manguera: Inadecuado / dañada ausente
+3
+Zona y/o Extintor no numerados
+9
+Sin pasador y/o precinto de seguridad
+15
+Cilindro / botella / cartucho impulsador en mal estado
+4
+Pictograma de clase de fuego (NTP 350.021) carece / ilegible
+10
+Manómetro con presión inadecuada / dañado
+16
+Pintura deteriorada en: Cilindro / botella / cartucho / impulsor
+5
+Pictograma de forma de uso: Carece / ilegible
+11
+17
+Otros (indicar)
+6
+Etiqueta de recarga: Carece / ilegible
+12
+Manguera dañada / ausente
+ESTADO (*)
+RESPONSABLE DEL REGISTRO
+APELLIDOS Y NOMBRES
+CARGO
+FECHA 
+FIRMA
+CULTIVO DE FRUTAS TROPICALES Y 
+SUBTROPICALES
+N° DE 
+EXTINTOR
+PRUEBA 
+HIDROSTÁTICA 
+(PRÓXIMA)
+FECHA DE 
+VENCIMIENTO
+Tipo de recarga / N° parte / concentración del agente 
+Ignifugo activo: NO IDENTIFICA
+Manija de acarreo y/o palanca de activación de 
+cabezal / pistola : Dañada / ausente
+Operativo: Cuando la anomalía no interviene en su funcionamiento como la N°1, N°8 y otros como aquello relacionado con la señaletica.
+Inoperativo: Todas las anomalias no descritas en operativa.
+
+[images=2 drawings=105]
+--- page 2 size=595.3x841.9 ---
+TIPO
+PQS
+ESTADO
+CO2
+OPERATIVO
+INOPERATIVO
+Columna1
+#VALUE!
+#VALUE!
+NA
+
+[images=2 drawings=0]
+================================================================================
+QB-GH-FOR-014_FORMATO_DE_REGISTRO_DE_INSPECCI_N_DE_DUCHAS_DE_EMERGENCIA.pdf pages=1
+--- page 1 size=841.7x595.2 ---
+Código: QB-GH-FOR-014
+Versión: 01
+Fecha de Revisión: 12/05/2026
+Fecha de Aprobación: 12/05/2026
+Página: 01 de 01
+N°
+UBICACIÓN
+FÁCIL ACCESO
+FLUJO CONTINUO 
+DE AGUA 
+PRESENCIA DE 
+ÓXIDO
+LLAVE DE 
+ACCIONAMIENTO
+MURO 
+BARRERA
+SEÑALÉTICA
+OBSERVACIONES
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+FIRMA:
+REGISTRO DE INSPECCIÓN DE DUCHAS DE 
+EMERGENCIA
+FORMATO
+NOMBRES Y APELLIDOS:
+FECHA:
+FUNDO:
+Cumple (C)  /  No cumple (NC)   /   No Aplica (NA)
+NOTA: Se recomienda que todos los componentes del sistema de regadera se encuentren en óptimas condiciones físicas y de funcionamiento. Estos incluyen, Regadera, tuberías, llave o palanca de accionamiento, conexiones 
+en buen estado, sin corrosión, fugas, dificultad de operación ni acumulación de sedimentos que impidan el flujo continuo de agua, soportes o fijaciones firmes y sin señales de daño. En caso de que alguno de estos elementos no 
+cumpla con las condiciones adecuadas, deberá ser reparado o reemplazado de manera inmediata.
+RESPONSABLE DE INSPECCIÓN
+ACCIÓN CORRECTIVA:
+
+[images=1 drawings=52]
+================================================================================
+QB-GH-FOR-015_FORMATO_DE_REGISTRO_DE_INSPECCI_N_DE_LAVAOJOS_PORT_TIL_DE_EMERGENCIA.pdf pages=1
+--- page 1 size=841.7x595.2 ---
+Código: QB-GH-FOR-015
+Versión: 01
+Fecha de Revisión: 12/05/2026
+Fecha de Aprobación: 12/05/2026
+Página: 01 de 01
+N°
+UBICACIÓN
+TANQUE 
+CONTENEDOR
+TAPA             
+DE CIERRE
+LIMPIEZA      
+INTERNA
+LIMPIEZA 
+EXTERNA
+AGUA O       
+SOLUCIÓN
+BOQUILLAS DE 
+LAVADO
+SISTEMA DE 
+ACTIVACIÓN
+ESTRUCTURA     
+DE SOPORTE
+ETIQUETA DE 
+INSTRUCCIONES
+OBSERVACIONES
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+FIRMA:
+FECHA:
+FUNDO:
+NOTA: Se recomienda que todos los componentes del sistema de regadera se encuentren en óptimas condiciones físicas y de funcionamiento. Estos incluyen, tanque contenedor se encuentren limpios, sin grietas, 
+deformaciones, fugas ni signos de corrosión, tapa de cierre sea hermética, agua o solución sea clara y con nivel adecuado según especificación del fabricante, boquillas de lavado ocular sin obstrucciones, sistema de 
+activación de fácil operación y sin obstrucción, etiqueta de instrucciones visible y legible. En caso de detectarse cualquier deficiencia en uno o más de estos componentes, deberán tomarse medidas correctivas de forma 
+inmediata.
+RESPONSABLE DE INSPECCIÓN
+NOMBRES Y APELLIDOS:
+REGISTRO DE INSPECCIÓN DE LAVAOJOS 
+PORTÁTIL DE EMERGENCIA
+ACCIÓN CORRECTIVA
+Cumple (C)  /  No cumple (NC)   /   No Aplica (NA)
+FORMATO
+
+[images=1 drawings=50]
+================================================================================
+QB-GH-FOR-016_FORMATO_DE_REGISTRO_DE_INSPECCI_N_DE_KIT_ANTIDERRAME.pdf pages=1
+--- page 1 size=841.7x595.2 ---
+Código: QB-GH-FOR-016
+Versión: 01
+Fecha de Revisión: 12/05/2026
+Fecha de Aprobación: 12/05/2026
+Página: 01 de 01
+Cumple (C)  /  No cumple (NC)   /   No Aplica (NA)
+UBICACIÓN
+ESTADO DE 
+LIMPIEZA
+ORDENADO
+FÁCIL ACCESO
+ROTULADO
+1
+2
+3
+4
+5
+6
+7
+8
+ 
+9
+10
+ FIRMA:
+FORMATO
+ FUNDO:
+ NOMBRES Y APELLIDOS:
+N°
+OBSERVACIONES
+PALANA
+ FECHA:
+REGISTRO DE INSPECCIÓN DE KIT ANTIDERRAME
+BOLSA ROJA
+CONTENEDOR          
+ROJO C/ TAPA
+RECOGEDOR
+ESCOBA
+ARENA HÚMEDA
+ARENA SECA
+ESTADO GENERAL
+Nota: Se recomienda que se mantengan en óptimas condiciones físicas. Esto incluye tener acceso libre, limpio, ordenado, señalizado. Así también verificar el buen estado físico de los componentes, daños, estructura, libre de óxido, etc. En caso de que alguno de 
+estos elementos no cumpla con las condiciones adecuadas, deberá ser reparado o reemplazado de manera inmediata.
+ RESPONSABLE DE INSPECCIÓN
+ ACCIÓN CORRECTIVA
+
+[images=1 drawings=54]
+================================================================================
+QB-GH-FOR-017_FORMATO_DE_REGISTRO_DE_INSPECCI_N_DE_EQUIPOS_DE_SALVATAJE.pdf pages=1
+--- page 1 size=841.7x595.2 ---
+Código: QB-GH-FOR-017
+Versión: 01
+Fecha de Revisión: 12/05/2026
+Fecha de Aprobación: 12/05/2026
+Página: 01 de 01
+Cumple (C)  /  No cumple (NC)   /   No Aplica (NA)
+UBICACIÓN
+ESTADO DE 
+LIMPIEZA
+ORDENADO
+FÁCIL 
+ACCESO
+SEÑALIZADO
+MATERIAL 
+FLOTANTE
+COSTURAS 
+LIMPIO
+CORREAS DE 
+AJUSTE
+CINTA 
+REFLECTIVA
+SOGA DE 
+AGARRE
+ESTRUCTURA
+CINTA 
+REFLECTIVA
+SIN 
+DESGASTE
+SIN CORTES
+1
+2
+3
+4
+5
+6
+7
+8
+ 
+9
+10
+ESTADO GENERAL
+ARO SALVAVIDAS
+CUERDA
+REGISTRO DE INSPECCIÓN DE EQUIPOS DE SALVATAJE
+FORMATO
+OBSERVACIONES
+ NOMBRES Y APELLIDOS:
+FUNDO:
+FECHA:
+FIRMA:
+CHALECO SALVAVIDAS
+ ACCIÓN CORRECTIVA
+Nota: Se recomienda que se mantengan en óptimas condiciones físicas. Esto incluye tener acceso libre, limpio, ordenado, señalizado. Así también verificar el buen estado físico de los componentes, estructura, costuras, material, cinta reflectiva, etc. En caso de que 
+alguno de estos elementos no cumpla con las condiciones adecuadas, deberá ser reparado o reemplazado de manera inmediata.
+ RESPONSABLE DE INSPECCIÓN
+N°
+
+[images=1 drawings=57]
+================================================================================
+QB-GH-FOR-018_FORMATO_DE_REGISTRO_DE_INSPECCI_N_DE_LUCES_DE_EMERGENCIA.pdf pages=1
+--- page 1 size=841.7x595.2 ---
+Código: QB-GH-FOR-018
+Versión: 01
+Fecha de Revisión: 12/05/2026
+Fecha de Aprobación: 12/05/2026
+Página: 01 de 01
+N°
+UBICACIÓN
+SWITCH EN 
+"ON"
+LUMINARIAS
+BUENA 
+ILUMINACIÓN
+ENCHUFADO
+NIVEL DE 
+BATERÍA Y 
+CARGA
+ESTRUCTURA DE 
+SOPORTE
+SEÑALETICA
+INTERRUPTOR DE 
+PRUEBA
+OBSERVACIONES
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+FIRMA:
+NOTA: Se recomienda que todos los componentes se encuentren en óptimas condiciones físicas y de funcionamiento. Estos incluyen, Luminarias sin fisuras, quemadura de led ni signos de daño, led señalizador del nivel de carga de batería normal,  bateria baja (LOW), 
+batería alta (HIGH) se encuentren encendidos, cable de alimentación 220 VAC sin daño, Interrumpor de prueba (TEST) se encuentre operativo. En caso de que alguno de estos elementos no cumpla con las condiciones adecuadas, deberá ser reparado o reemplazado 
+de manera inmediata.
+RESPONSABLE DE INSPECCIÓN
+FECHA:
+FUNDO:
+NOMBRES Y APELLIDOS:
+REGISTRO DE INSPECCIÓN DE LUCES DE EMERGENCIA
+ACCIÓN CORRECTIVA
+Cumple (C)  /  No cumple (NC)   /   No Aplica (NA)
+FORMATO
+
+[images=1 drawings=54]
+================================================================================
+QB-GH-FOR-019_FORMATO_DE_REGISTRO_DE_INSPECCI_N_DEL_SISTEMA_DE_DETECCI_N_DE_HUMO_Y_PANEL_DE_CONTROL.pdf pages=1
+--- page 1 size=595.2x841.7 ---
+Código: QB-GH-FOR-019
+Versión: 1
+Fecha de Revisión: 12/05/2026
+Fecha de Aprobación: 12/05/2026
+Página: 01 de 01
+ÁREA:
+FUNDO:
+CUMPLIMIENTO
+OBSERVACIONES
+FECHA DE EJECUCIÓN
+CARGO
+FIRMA
+¿La sirena emite sonido al momento de la prueba?
+¿La luz estroboscópica funciona correctamente durante la prueba?
+¿Se encuentra limpia y sin objetos extraños que obstaculicen su visión?
+¿Presenta rajaduras o deterioro?
+¿El pulsador se encuentra sujeto a su base soporte anclado a la pared?
+¿El pulsador se encuentra limpio y sin objetos extraños que obstaculicen su visión?
+¿El pulsador presenta rajaduras o deterioro?
+APELLIDOS Y NOMBRES
+ACCIÓN CORRECTIVA
+RESPONSABLE
+DATOS DEL RESPONSABLE DE INSPECCIÓN
+FECHA
+ D) PULSADOR MANUAL
+FORMATO
+REGISTRO DE INSPECCIÓN DEL SISTEMA DE 
+DETECCIÓN DE HUMO Y CACI
+¿Se encuentra limpio y sin objetos extraños que obstaculicen su visión?
+¿Se encuentra sujeto a su base soporte anclado a la pared?
+¿La carcaza del panel presenta rajaduras?
+¿Las luces o puntos amarillos en la pantalla del panel, se muestran encendidos?
+¿El panel se encuentra limpio y sin objetos extraños que obstaculicen su visión?
+¿Se encuentra sujeto a su base soporte anclado al techo?
+¿El detector de humo tiene una luz encendida de modo continuo?
+¿Los botones del panel, estan en buenas condiciones?
+Cumple (C)  /  No cumple (NC)   /   No Aplica (NA)
+ A) PANEL CENTRAL DE ALARMA CONTRA INCENDIO
+ B) DETECTOR DE HÚMO
+ C) SIRENA Y LUZ ESTROBOSCÓPICA
+
+[images=1 drawings=92]
